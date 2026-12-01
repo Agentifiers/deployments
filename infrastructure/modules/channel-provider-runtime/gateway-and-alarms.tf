@@ -35,29 +35,15 @@ resource "terraform_data" "credential_api_authorizer_identity" {
   })]
 }
 
-resource "aws_apigatewayv2_authorizer" "credential_api" {
-  count = var.jwt_authorizer_enabled ? 1 : 0
-
-  api_id           = aws_apigatewayv2_api.public.id
-  authorizer_type  = "JWT"
-  identity_sources = ["$request.header.Authorization"]
-  name             = "credential-api"
-
-  jwt_configuration {
-    audience = var.jwt_audience
-    issuer   = var.jwt_issuer
-  }
+# No route uses the original credential-api authorizer; credential_api_v2
+# guards them all. Older installs forget it without deleting it, and new
+# installs never create it, so its issuer cannot fail a first deploy.
+removed {
+  from = aws_apigatewayv2_authorizer.credential_api
 
   lifecycle {
-    ignore_changes = [jwt_configuration]
+    destroy = false
   }
-}
-
-# Without this, installs that already hold the unkeyed authorizer would replace
-# it, and API Gateway refuses the duplicate name.
-moved {
-  from = aws_apigatewayv2_authorizer.credential_api
-  to   = aws_apigatewayv2_authorizer.credential_api[0]
 }
 
 moved {

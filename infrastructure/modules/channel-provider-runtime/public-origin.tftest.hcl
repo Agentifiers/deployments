@@ -123,7 +123,6 @@ run "an_issuer_without_discovery_defers_the_authorizer" {
   assert {
     condition = alltrue([
       length(aws_apigatewayv2_authorizer.credential_api_v2) == 0,
-      length(aws_apigatewayv2_authorizer.credential_api) == 0,
       length(aws_apigatewayv2_route.credential_api) == 0,
       length(aws_apigatewayv2_route.oauth_api) == 0,
     ])
