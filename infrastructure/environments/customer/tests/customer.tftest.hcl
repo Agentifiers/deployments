@@ -318,6 +318,11 @@ run "plans_every_default_feature_from_the_required_inputs_alone" {
     condition     = module.billing_alerts.daily_budget_name == "platform-acme-billing-daily" && module.billing_alerts.monthly_budget_name == "platform-acme-billing-monthly"
     error_message = "Billing alert names must come from environment_name."
   }
+
+  assert {
+    condition     = !module.platform.channel_provider_jwt_authorizer_enabled
+    error_message = "The first deploy must not create the credential API's JWT authorizer, which API Gateway refuses until the unpublished identity domain serves OpenID discovery."
+  }
 }
 
 # The deploy tool applies the sandbox prerequisites before it publishes the MicroVM image and the
@@ -523,6 +528,11 @@ run "plans_every_optional_feature_with_the_opposite_operations_posture" {
     event_analytics_projector_artifact_bucket  = "artifacts-123456789012"
     event_analytics_projector_artifact_key     = "releases/sha256/b3/event-analytics-projector.zip"
     event_analytics_projector_artifact_version = "v1"
+  }
+
+  assert {
+    condition     = module.platform.channel_provider_jwt_authorizer_enabled
+    error_message = "Once the identity domain is published, the credential and OAuth routes sit behind its JWT authorizer."
   }
 
   assert {

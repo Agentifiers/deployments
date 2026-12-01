@@ -36,3 +36,8 @@ output "function_arns" {
     public_email_worker = aws_lambda_function.public_email_worker.arn
   }
 }
+output "published_issuer" {
+  description = "The issuer once its domain serves, null while the domain is unpublished. A consumer waits for the domain's mapping and DNS record."
+  value       = var.publish_domain ? local.issuer : null
+  depends_on  = [aws_api_gateway_base_path_mapping.identity, aws_route53_record.identity]
+}

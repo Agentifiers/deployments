@@ -8,8 +8,14 @@ locals {
   memory_jwt_issuer                  = local.runtime_jwt_uses_platform_identity ? local.platform_identity_issuer : var.memory_runtime_jwt_issuer
   memory_jwt_jwks_uri                = local.runtime_jwt_uses_platform_identity ? module.platform_identity[0].jwks_uri : var.memory_runtime_jwks_uri
   channel_provider_jwt_audiences     = local.runtime_jwt_uses_platform_identity ? [var.platform_identity_resource_audience] : var.channel_provider_jwt_audience
-  channel_provider_jwt_issuer        = local.runtime_jwt_uses_platform_identity ? local.platform_identity_issuer : var.channel_provider_jwt_issuer
-  oauth_return_origins               = distinct(concat(var.channel_provider_oauth_return_origins, var.console_enabled ? [var.platform_identity_application_origin] : []))
+  channel_provider_jwt_issuer        = local.runtime_jwt_uses_platform_identity ? one(module.platform_identity[*].published_issuer) : var.channel_provider_jwt_issuer
+  # API Gateway reads the issuer's OpenID discovery when it creates a JWT authorizer, so an issuer
+  # on the identity domain waits for the deployment that publishes it.
+  channel_provider_jwt_authorizer_enabled = !(
+    var.platform_identity_enabled && !local.platform_identity_published &&
+    trimsuffix(trimspace(local.channel_provider_jwt_issuer), "/") == local.platform_identity_issuer
+  )
+  oauth_return_origins = distinct(concat(var.channel_provider_oauth_return_origins, var.console_enabled ? [var.platform_identity_application_origin] : []))
 
   api_jwt_audience      = local.platform_identity_published ? var.platform_identity_resource_audience : var.platform_api_jwt_audience
   api_jwt_claim_profile = local.platform_identity_published ? "platform" : "auto"

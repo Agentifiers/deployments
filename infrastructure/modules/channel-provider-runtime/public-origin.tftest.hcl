@@ -112,3 +112,39 @@ run "a_domain_needs_its_zone" {
 
   expect_failures = [var.route53_zone_id]
 }
+
+run "an_issuer_without_discovery_defers_the_authorizer" {
+  command = apply
+
+  variables {
+    jwt_authorizer_enabled = false
+  }
+
+  assert {
+    condition = alltrue([
+      length(aws_apigatewayv2_authorizer.credential_api_v2) == 0,
+      length(aws_apigatewayv2_authorizer.credential_api) == 0,
+      length(aws_apigatewayv2_route.credential_api) == 0,
+      length(aws_apigatewayv2_route.oauth_api) == 0,
+    ])
+    error_message = "Without the authorizer, neither it nor the credential and OAuth routes behind it may be created."
+  }
+
+  assert {
+    condition     = aws_apigatewayv2_route.ingress.route_key != "" && aws_apigatewayv2_route.oauth_callback.route_key != ""
+    error_message = "Channel ingress and the OAuth callback do not use the authorizer and stay routed."
+  }
+}
+
+run "the_authorizer_guards_the_credential_and_oauth_routes" {
+  command = apply
+
+  assert {
+    condition = (
+      length(aws_apigatewayv2_authorizer.credential_api_v2) == 1 &&
+      length(aws_apigatewayv2_route.credential_api) == 3 &&
+      length(aws_apigatewayv2_route.oauth_api) == 3
+    )
+    error_message = "By default the credential and OAuth routes sit behind the JWT authorizer."
+  }
+}

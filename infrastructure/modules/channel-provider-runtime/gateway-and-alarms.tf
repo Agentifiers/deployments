@@ -36,6 +36,8 @@ resource "terraform_data" "credential_api_authorizer_identity" {
 }
 
 resource "aws_apigatewayv2_authorizer" "credential_api" {
+  count = var.jwt_authorizer_enabled ? 1 : 0
+
   api_id           = aws_apigatewayv2_api.public.id
   authorizer_type  = "JWT"
   identity_sources = ["$request.header.Authorization"]
@@ -58,8 +60,10 @@ moved {
 
 resource "aws_apigatewayv2_authorizer" "credential_api_v2" {
   # The stable key deliberately moves the historical singleton to a new state
-  # address once; later identity changes use replace_triggered_by below.
-  for_each = toset(["jwt"])
+  # address once; later identity changes use replace_triggered_by below. API
+  # Gateway refuses an issuer without OpenID discovery, so the authorizer waits
+  # for jwt_authorizer_enabled.
+  for_each = var.jwt_authorizer_enabled ? toset(["jwt"]) : toset([])
 
   api_id           = aws_apigatewayv2_api.public.id
   authorizer_type  = "JWT"
@@ -84,11 +88,11 @@ resource "aws_apigatewayv2_route" "ingress" {
 }
 
 resource "aws_apigatewayv2_route" "credential_api" {
-  for_each = toset([
+  for_each = var.jwt_authorizer_enabled ? toset([
     "DELETE /v1/environments/{environmentId}/credentials/{credentialId}",
     "POST /v1/environments/{environmentId}/credentials/{credentialId}",
     "PUT /v1/environments/{environmentId}/credentials/{credentialId}",
-  ])
+  ]) : toset([])
 
   api_id             = aws_apigatewayv2_api.public.id
   authorization_type = "JWT"
@@ -98,11 +102,11 @@ resource "aws_apigatewayv2_route" "credential_api" {
 }
 
 resource "aws_apigatewayv2_route" "oauth_api" {
-  for_each = toset([
+  for_each = var.jwt_authorizer_enabled ? toset([
     "DELETE /v1/environments/{environmentId}/provider-connections/{connectionId}/oauth",
     "POST /v1/environments/{environmentId}/provider-applications/{applicationId}/oauth/authorize",
     "POST /v1/environments/{environmentId}/provider-connections/{connectionId}/oauth/refresh",
-  ])
+  ]) : toset([])
   api_id             = aws_apigatewayv2_api.public.id
   authorization_type = "JWT"
   authorizer_id      = one(values(aws_apigatewayv2_authorizer.credential_api_v2)).id

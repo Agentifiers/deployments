@@ -138,6 +138,13 @@ variable "jwt_audience" {
   }
 }
 
+variable "jwt_authorizer_enabled" {
+  description = "Whether to create the credential API's JWT authorizer and the credential and OAuth routes behind it. API Gateway refuses an issuer that does not serve OpenID discovery yet, such as an identity domain the same deployment has not published."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "jwt_issuer" {
   description = "JWT issuer used by the credential API HTTP authorizer."
   type        = string

@@ -42,6 +42,7 @@ module "channel_provider_runtime" {
   execution_table_arn                    = module.platform_data.table_arns["execution"]
   execution_table_name                   = module.platform_data.table_names["execution"]
   jwt_audience                           = local.channel_provider_jwt_audiences
+  jwt_authorizer_enabled                 = local.channel_provider_jwt_authorizer_enabled
   jwt_issuer                             = local.channel_provider_jwt_issuer
   log_retention_in_days                  = var.operations.log_retention_days
   network                                = var.agent_runtime_enabled ? local.private_network : null

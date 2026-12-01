@@ -46,6 +46,11 @@ output "channel_provider_api_endpoint" {
   value = try(module.channel_provider_runtime[0].api_endpoint, null)
 }
 
+output "channel_provider_jwt_authorizer_enabled" {
+  description = "Whether the channel/provider credential API has its JWT authorizer. False while the authorizer waits for the identity domain this deployment has not published."
+  value       = local.channel_provider_jwt_authorizer_enabled
+}
+
 output "channel_provider_delivery_role_arn" {
   description = "Platform principal that vertical-owned RCS delivery roles must trust."
   value       = try(module.channel_provider_runtime[0].channel_delivery_role_arn, null)
