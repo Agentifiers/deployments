@@ -53,6 +53,13 @@ resource "aws_apigatewayv2_authorizer" "credential_api" {
   }
 }
 
+# Without this, installs that already hold the unkeyed authorizer would replace
+# it, and API Gateway refuses the duplicate name.
+moved {
+  from = aws_apigatewayv2_authorizer.credential_api
+  to   = aws_apigatewayv2_authorizer.credential_api[0]
+}
+
 moved {
   from = aws_apigatewayv2_authorizer.credential_api["jwt"]
   to   = aws_apigatewayv2_authorizer.credential_api_v2["jwt"]
