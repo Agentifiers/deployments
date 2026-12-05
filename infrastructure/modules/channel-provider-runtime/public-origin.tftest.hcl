@@ -147,3 +147,49 @@ run "the_authorizer_guards_the_credential_and_oauth_routes" {
     error_message = "By default the credential and OAuth routes sit behind the JWT authorizer."
   }
 }
+
+run "operator_oauth_clients_reach_both_oauth_functions" {
+  command = apply
+
+  variables {
+    operator_oauth_clients = {
+      google_ads = {
+        client_id  = "google-client"
+        secret_arn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:operator-oauth/google-AbCdEf"
+      }
+      public_pkce = {
+        client_id                  = "public-client"
+        token_endpoint_auth_method = "none"
+      }
+    }
+  }
+
+  assert {
+    condition = jsondecode(aws_ssm_parameter.operator_oauth_clients.value) == {
+      google_ads  = { clientId = "google-client", secretArn = "arn:aws:secretsmanager:us-east-2:123456789012:secret:operator-oauth/google-AbCdEf" }
+      public_pkce = { clientId = "public-client", tokenEndpointAuthMethod = "none" }
+    }
+    error_message = "The parameter must hold camelCase clients with only the optional fields that are set."
+  }
+
+  assert {
+    condition = alltrue([
+      aws_lambda_function.oauth_api.environment[0].variables.PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN == aws_ssm_parameter.operator_oauth_clients.arn,
+      aws_lambda_function.oauth_refresh.environment[0].variables.PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN == aws_ssm_parameter.operator_oauth_clients.arn,
+      output.operator_oauth_clients_parameter_arn == aws_ssm_parameter.operator_oauth_clients.arn,
+    ])
+    error_message = "Both OAuth functions must read the operator OAuth clients parameter."
+  }
+}
+
+run "an_operator_oauth_client_needs_a_secret_unless_public" {
+  command = plan
+
+  variables {
+    operator_oauth_clients = {
+      google = { client_id = "google-client" }
+    }
+  }
+
+  expect_failures = [var.operator_oauth_clients]
+}

@@ -26,6 +26,7 @@ module "console" {
   identity_table_name         = module.platform_data.table_names["identity"]
   log_retention_in_days       = var.operations.log_retention_days
   oauth_callback_origin       = one(module.channel_provider_runtime[*].oauth_public_origin)
+  operator_oauth_providers    = var.channel_provider_runtime_enabled ? keys(var.channel_provider_operator_oauth_clients) : []
   permissions_boundary_arn    = var.iam_permissions_boundary_arn
   platform_api_url            = try(module.platform_api[0].api_endpoint, "")
   route53_zone_id             = var.console_route53_zone_id

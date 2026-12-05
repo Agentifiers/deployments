@@ -20,6 +20,7 @@ import {
   loadWorkspaces,
   type RebindRead,
 } from "../server/connection-data.ts";
+import { consoleConfig } from "../server/config.ts";
 import { providerCatalog } from "../server/provider-catalog.ts";
 import { requireAccessToken } from "../server/session.ts";
 import { connectionGrantsQuery } from "./agent-runtime-queries.ts";
@@ -81,7 +82,9 @@ const fetchWorkspaces = createServerFn({ method: "GET" })
   .validator((input: ScopedInput) => scopedInput(input))
   .handler(async ({ data }) => loadWorkspaces(await requireAccessToken(), data.scope));
 
-const fetchProviderCatalog = createServerFn({ method: "GET" }).handler(() => providerCatalog());
+const fetchProviderCatalog = createServerFn({ method: "GET" }).handler(() =>
+  providerCatalog(new Set(consoleConfig().operatorOAuthProviders)),
+);
 
 const REBIND_KINDS = ["rotate", "reauthorize"] as const;
 

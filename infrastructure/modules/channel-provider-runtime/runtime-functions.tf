@@ -60,6 +60,21 @@ resource "aws_lambda_function" "credential_api" {
   ]
 }
 
+# Secret-free: each client secret stays in the Secrets Manager secret its secretArn names.
+resource "aws_ssm_parameter" "operator_oauth_clients" {
+  name        = "/${local.name_prefix}/operator-oauth-clients"
+  description = "Operator OAuth clients the OAuth Lambdas fall back to when an environment has no OAuth app of its own."
+  type        = "String"
+  value = jsonencode({
+    for provider, client in var.operator_oauth_clients : provider => merge(
+      { clientId = client.client_id },
+      client.secret_arn == null ? {} : { secretArn = client.secret_arn },
+      client.token_endpoint_auth_method == null ? {} : { tokenEndpointAuthMethod = client.token_endpoint_auth_method },
+    )
+  })
+  tags = local.common_tags
+}
+
 resource "aws_lambda_function" "oauth_api" {
   function_name     = "oauth-api"
   architectures     = ["arm64"]
@@ -84,6 +99,7 @@ resource "aws_lambda_function" "oauth_api" {
       DEPLOYMENTS_AI_EVENTS_TABLE                     = var.events_table_name
       DEPLOYMENTS_AI_EXECUTION_TABLE                  = var.execution_table_name
       PLATFORM_OAUTH_APPS_JSON                        = var.oauth_apps_json
+      PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN   = aws_ssm_parameter.operator_oauth_clients.arn
       PLATFORM_OAUTH_PUBLIC_ORIGIN                    = local.public_origin
       PLATFORM_OAUTH_RETURN_ORIGINS                   = join(",", var.oauth_return_origins)
     }
@@ -121,6 +137,7 @@ resource "aws_lambda_function" "oauth_refresh" {
       DEPLOYMENTS_AI_EVENTS_TABLE                     = var.events_table_name
       DEPLOYMENTS_AI_EXECUTION_TABLE                  = var.execution_table_name
       PLATFORM_OAUTH_APPS_JSON                        = var.oauth_apps_json
+      PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN   = aws_ssm_parameter.operator_oauth_clients.arn
       PLATFORM_OAUTH_PUBLIC_ORIGIN                    = local.public_origin
     }
   }

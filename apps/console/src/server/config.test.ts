@@ -17,6 +17,7 @@ describe("parseConsoleConfig", () => {
     expect(parseConsoleConfig(valid)).toEqual({
       identityIssuer: "https://auth.example.com",
       identityTableName: "deployments-dev-identity",
+      operatorOAuthProviders: [],
       platformApiUrl: "https://api.example.com",
       publicOrigin: "https://app.example.com",
       sessionKmsKeyArn: valid.CONSOLE_SESSION_KMS_KEY_ARN,
@@ -32,6 +33,13 @@ describe("parseConsoleConfig", () => {
     expect(() =>
       parseConsoleConfig({ ...valid, CONSOLE_PLATFORM_API_URL: "http://api.example.com" }),
     ).toThrow("CONSOLE_PLATFORM_API_URL must use HTTPS");
+  });
+
+  test("reads the providers the install operator registered OAuth clients for", () => {
+    expect(
+      parseConsoleConfig({ ...valid, CONSOLE_OPERATOR_OAUTH_PROVIDERS: "github, google_ads," })
+        .operatorOAuthProviders,
+    ).toEqual(["github", "google_ads"]);
   });
 
   test("reads the optional OAuth callback origin", () => {

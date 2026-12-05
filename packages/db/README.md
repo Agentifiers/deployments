@@ -176,11 +176,13 @@ The handoff copies the login's host, `redeemLoginHandoff` refuses a request from
 other host with `other-host`, and the session it creates keeps that host.
 
 Provider OAuth records carry the client binding used for vendor-hosted MCP
-servers. `oauth-authorization-attempt` stores `oauthClientId`,
-`oauthClientRegistration` (`pre_registered`, `client_id_metadata_document`, or
-`dynamic_client_registration`), `oauthIssuer`, and `oauthIssParameterSupported`
-as immutable identity; `provider-connection` copies the client id, registration
-method, and issuer at callback. A `provider-application` may record its
+servers and operator clients. `oauth-authorization-attempt` stores `oauthClientId`,
+`oauthClientRegistration` (`pre_registered`, `client_id_metadata_document`,
+`dynamic_client_registration`, or `operator`), `oauthIssuer`, and
+`oauthIssParameterSupported` as immutable identity; `provider-connection` copies
+the client id, registration method, and issuer at callback. An `operator`
+registration names the install operator's client for the provider and has no
+`providerApplicationId`; its secret lives outside the tenant vault. A `provider-application` may record its
 `registration` (`pre_registered` or issuer-bound `dynamic_client_registration`
 with a token endpoint auth method); its secret uses the existing
 `provider-application` credential-vault owner type. Besides the permanent

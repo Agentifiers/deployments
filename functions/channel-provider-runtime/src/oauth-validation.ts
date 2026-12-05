@@ -24,6 +24,7 @@ import {
   platformOAuthResponseValueAtPath,
   platformOAuthReturnTo,
   platformOAuthStateHash,
+  type OperatorOAuthClient,
   type PlatformOAuthAppConfig,
   type PlatformOAuthAppRegistry,
   type ProviderDefinitionRegistry,
@@ -176,23 +177,48 @@ export function appConfig(
   definitions: ProviderDefinitionRegistry = codeProviderDefinitionRegistry(),
   apps: PlatformOAuthAppRegistry = registry(),
 ) {
-  const definition = definitions.resolve(application.data.providerKey);
-  const oauthKey = definition?.oauthProviderKey ?? application.data.providerKey;
+  return clientAppConfig(
+    application.data.providerKey,
+    application.data.clientId,
+    credentials,
+    definitions,
+    apps,
+  );
+}
+
+/** Protocol entry with the install operator's client in place of a provider application's. */
+export function platformOperatorAppConfig(
+  providerKey: string,
+  client: OperatorOAuthClient,
+  credentials: Readonly<Record<string, string>> | undefined,
+  definitions: ProviderDefinitionRegistry = codeProviderDefinitionRegistry(),
+  apps: PlatformOAuthAppRegistry = registry(),
+) {
+  return clientAppConfig(providerKey, client.clientId, credentials, definitions, apps);
+}
+
+function clientAppConfig(
+  providerKey: string,
+  clientId: string,
+  credentials: Readonly<Record<string, string>> | undefined,
+  definitions: ProviderDefinitionRegistry,
+  apps: PlatformOAuthAppRegistry,
+) {
+  const definition = definitions.resolve(providerKey);
+  const oauthKey = definition?.oauthProviderKey ?? providerKey;
   const base = apps[oauthKey];
   if (!base) throw new Error("OAuth provider configuration is not registered.");
-  const configuredProviderHeaders = base.providerRequestHeaders[application.data.providerKey];
+  const configuredProviderHeaders = base.providerRequestHeaders[providerKey];
   return {
     ...base,
-    clientId: application.data.clientId,
+    clientId,
     ...(credentials
       ? {
           clientSecret: required(credentials.clientSecret, "clientSecret"),
           providerRequestHeaders: resolveProviderRequestHeaderReferences(
-            configuredProviderHeaders
-              ? { [application.data.providerKey]: configuredProviderHeaders }
-              : {},
+            configuredProviderHeaders ? { [providerKey]: configuredProviderHeaders } : {},
             credentials,
-            { configured: base.clientId, persisted: application.data.clientId },
+            { configured: base.clientId, persisted: clientId },
           ),
         }
       : {}),

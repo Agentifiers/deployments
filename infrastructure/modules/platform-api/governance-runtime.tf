@@ -49,6 +49,8 @@ locals {
   api_environment = {
     administration = merge(local.api_shared_environment, local.api_oauth_environment, {
       DEPLOYMENTS_AI_CREDENTIAL_KMS_KEY_ARN = var.data_kms_key_arn
+      }, trimspace(var.oauth_operator_clients_parameter_arn) == "" ? {} : {
+      PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN = var.oauth_operator_clients_parameter_arn
     })
     brain = merge(local.api_shared_environment, {
       DEPLOYMENTS_AI_LEGACY_ARTIFACT_BUCKETS_JSON = jsonencode(var.legacy_platform_artifact_bucket_names)

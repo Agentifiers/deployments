@@ -6,6 +6,7 @@ import {
 } from "@deployments-ai/db";
 import type { DynamicOAuthClientRegistration } from "@deployments-ai/mcp-client";
 import {
+  operatorVendorMcpClientAuthentication,
   vendorMcpClientMetadataUrl,
   vendorMcpIssuerEquivalent,
   vendorMcpIsTemplated,
@@ -41,9 +42,10 @@ export interface VendorMcpClient {
   readonly clientAuthentication: VendorMcpTokenEndpointAuthMethod;
   readonly registration:
     | "pre_registered"
+    | "operator"
     | "client_id_metadata_document"
     | "dynamic_client_registration";
-  /** Absent for client ID metadata documents. */
+  /** Absent for client ID metadata documents and the install operator's client. */
   readonly application?: ProviderApplication;
 }
 
@@ -167,6 +169,25 @@ export function makeVendorMcpClientRegistration(context: AdministrationPersisten
       clientId: application.data.clientId,
       registration: registration.method,
     };
+  }
+
+  async function operatorClient(
+    definition: ProviderDefinition,
+  ): Promise<VendorMcpClient | undefined> {
+    const client = await dependencies.operatorOAuthClient?.(definition.key);
+    if (!client) return undefined;
+    let clientAuthentication: VendorMcpTokenEndpointAuthMethod;
+    try {
+      clientAuthentication = operatorVendorMcpClientAuthentication(definition, client);
+    } catch (cause) {
+      throw new VendorMcpAdministrationError(
+        503,
+        "operator_oauth_client_invalid",
+        `The install's ${definition.displayName} OAuth client does not match the provider's pinned authentication.`,
+        { cause },
+      );
+    }
+    return { clientAuthentication, clientId: client.clientId, registration: "operator" };
   }
 
   async function activeApplications(
@@ -330,7 +351,10 @@ export function makeVendorMcpClientRegistration(context: AdministrationPersisten
 
   /**
    * MCP registration priority: an active issuer-bound provider-application (pre-registered
-   * before dynamic), then a client ID metadata document, then dynamic client registration.
+   * before dynamic), then the install operator's client, then a client ID metadata document,
+   * then dynamic client registration. The operator's client comes before automatic
+   * registration because a vendor that admits automatic registration may still reject it
+   * until an admin approves it, while the operator's client is already approved.
    */
   async function resolveVendorMcpClient(input: {
     readonly invocation: AdministrationInvocation;
@@ -363,6 +387,8 @@ export function makeVendorMcpClientRegistration(context: AdministrationPersisten
     const application =
       preRegistered[0] ?? applications.find((record) => !applicationIsPreRegistered(record));
     if (application) return applicationClient(definition, application);
+    const operator = await operatorClient(definition);
+    if (operator) return operator;
     const { authorization, server: pins } = vendorMcpOAuthPins(definition);
     if (
       authorization.registrationMethods.includes("client_id_metadata_document") &&

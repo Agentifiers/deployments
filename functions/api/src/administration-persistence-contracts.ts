@@ -12,6 +12,7 @@ import {
   type TransactionOperation,
 } from "@deployments-ai/db";
 import {
+  type OperatorOAuthClientSource,
   type PlatformOAuthAppConfig,
   type ProviderDefinition,
   type ProviderDefinitionRegistry,
@@ -105,6 +106,11 @@ export interface AdministrationPersistenceDependencies {
   readonly mcpDiscovery: AdministrationMcpDiscoveryPort;
   readonly providerVerification: AdministrationProviderVerificationPort;
   readonly oauthApplications?: Readonly<Record<string, PlatformOAuthAppConfig>>;
+  /**
+   * The install operator's OAuth client per provider, used when an environment has no OAuth
+   * app of its own. Absent means the install has none.
+   */
+  readonly operatorOAuthClient?: OperatorOAuthClientSource;
   /** `PLATFORM_OAUTH_RETURN_ORIGINS`; empty or absent rejects every authorization `returnTo`. */
   readonly oauthReturnOrigins?: readonly string[];
   readonly providers?: ProviderDefinitionRegistry;

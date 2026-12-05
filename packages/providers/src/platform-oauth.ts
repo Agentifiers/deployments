@@ -4,3 +4,4 @@ export * from "./platform-oauth-registry.ts";
 export * from "./platform-oauth-flow.ts";
 export * from "./platform-oauth-secrets.ts";
 export * from "./platform-oauth-return-to.ts";
+export * from "./platform-oauth-operator-clients.ts";

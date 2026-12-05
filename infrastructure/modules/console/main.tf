@@ -121,6 +121,8 @@ resource "aws_lambda_function" "console" {
       CONSOLE_WEB_CLIENT_SECRET_ARN = var.web_client_secret_arn
       }, var.oauth_callback_origin == "" ? {} : {
       CONSOLE_OAUTH_CALLBACK_ORIGIN = var.oauth_callback_origin
+      }, length(var.operator_oauth_providers) == 0 ? {} : {
+      CONSOLE_OPERATOR_OAUTH_PROVIDERS = join(",", sort(var.operator_oauth_providers))
       }, var.stream_gateway_url == "" ? {} : {
       CONSOLE_STREAM_GATEWAY_URL = var.stream_gateway_url
       }, var.docs_origin == "" ? {} : {

@@ -149,14 +149,21 @@ async function completeAuthorization(
   }
   const resolved = await resolveOAuthAppConfig(dependencies, scope, {
     providerKey: attempt.data.providerKey,
+    ...(attempt.data.oauthClientId ? { oauthClientId: attempt.data.oauthClientId } : {}),
+    ...(attempt.data.oauthClientRegistration
+      ? { oauthClientRegistration: attempt.data.oauthClientRegistration }
+      : {}),
     ...(attempt.data.providerApplicationId
       ? { providerApplicationId: attempt.data.providerApplicationId }
       : {}),
   });
   if (resolved.route !== "platform_oauth") throw new Error("OAuth provider route changed.");
   const { application, config } = resolved;
-  const definition = definitions.resolve(application.data.providerKey);
-  if ((definition?.oauthProviderKey ?? application.data.providerKey) !== provider)
+  const providerKey = attempt.data.providerKey;
+  if (application && application.data.providerKey !== providerKey)
+    throw new Error("OAuth provider application does not match the authorization attempt.");
+  const definition = definitions.resolve(providerKey);
+  if ((definition?.oauthProviderKey ?? providerKey) !== provider)
     throw new Error("OAuth provider does not match the authorization attempt.");
   const providerError = event.queryStringParameters?.error;
   if (providerError !== undefined) {
@@ -195,13 +202,13 @@ async function completeAuthorization(
   const identity = await resolveOAuthExternalIdentity({
     config,
     fallbackId: connectionId,
-    fallbackName: application.data.providerKey,
+    fallbackName: providerKey,
     ...(attempt.data.requestedResource && config.tokenAuthorizedAccountIdsPath
       ? { requestedExternalAccountId: attempt.data.requestedResource }
       : {}),
     token,
   });
-  const providerRequestHeaders = config.providerRequestHeaders[application.data.providerKey] ?? {};
+  const providerRequestHeaders = config.providerRequestHeaders[providerKey] ?? {};
   const credential = await vault.prepareWrite({
     identity: {
       credentialId: await dependencies.id(),
@@ -239,10 +246,12 @@ async function completeAuthorization(
       id: connectionId,
       lastVerifiedAt: now,
       ...(token.resource ? { oauthResource: token.resource } : {}),
-      providerApplicationId: application.data.id,
-      providerKey: application.data.providerKey,
+      ...(application
+        ? { providerApplicationId: application.data.id }
+        : { oauthClientId: config.clientId, oauthClientRegistration: "operator" as const }),
+      providerKey,
       ...(token.expiresAt ? { refreshAfter: new Date(token.expiresAt).toISOString() } : {}),
-      scopes: platformCapabilityScopes(application.data.providerKey, identity.scopes, definitions),
+      scopes: platformCapabilityScopes(providerKey, identity.scopes, definitions),
       status: "active",
     },
     credential,

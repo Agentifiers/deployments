@@ -36,6 +36,7 @@ export interface VendorMcpAuthorizationPlan {
     readonly oauthClientId: string;
     readonly oauthClientRegistration:
       | "pre_registered"
+      | "operator"
       | "client_id_metadata_document"
       | "dynamic_client_registration";
     readonly oauthIssParameterSupported: boolean;

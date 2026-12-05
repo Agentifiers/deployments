@@ -1,5 +1,9 @@
 import { ProviderApplicationRecord, withCanonicalRecordKeys } from "@deployments-ai/db";
 import { McpAuthorizationDiscoveryError } from "@deployments-ai/mcp-client";
+import {
+  CODE_PROVIDER_DEFINITION_INPUTS,
+  parsePlatformOAuthAppRegistry,
+} from "@deployments-ai/providers";
 import { describe, expect, test } from "bun:test";
 import { Schema } from "effect";
 import { createHash } from "node:crypto";
@@ -252,6 +256,55 @@ describe("vendor MCP authorization begin", () => {
       providerApplicationId: application.id,
     });
     expect(fixture.registrations).toHaveLength(1);
+  });
+
+  test("uses the install operator's client when the environment has no app of its own", async () => {
+    const operatorClients = {
+      acme_desk: {
+        clientId: "operator-acme",
+        providerKey: "acme_desk",
+        secretArn: "arn:aws:secretsmanager:us-east-2:123456789012:secret:acme-AbCdEf",
+      },
+      linear: {
+        clientId: "operator-linear",
+        providerKey: "linear",
+        secretArn: "arn:aws:secretsmanager:us-east-2:123456789012:secret:linear-AbCdEf",
+      },
+    };
+    // A vendor that accepts only pre-registered clients connects with no tenant setup.
+    const fixture = vendorMcpFixture({ operatorClients });
+    const acme = await begin(fixture, {
+      providerKey: "acme_desk",
+      requestedResource: "https://acme.mcp.tenant.example/mcp",
+    });
+    expect(acme.searchParams.get("client_id")).toBe("operator-acme");
+    expect(latestAttempt(fixture)).toMatchObject({
+      oauthClientId: "operator-acme",
+      oauthClientRegistration: "operator",
+    });
+    expect(latestAttempt(fixture)).not.toHaveProperty("providerApplicationId");
+
+    // The operator's client wins over dynamic registration, which writes a tenant app.
+    await begin(fixture, { providerKey: "linear" });
+    expect(latestAttempt(fixture).oauthClientId).toBe("operator-linear");
+    expect(fixture.registrations).toHaveLength(0);
+    expect(fixture.recordsOf("provider-application")).toHaveLength(0);
+
+    // The tenant's own app still wins over the operator's client.
+    const application = await registerApplication(fixture, {
+      clientId: "tenant-client",
+      clientSecret: "tenant-secret",
+      displayName: "Linear production",
+      providerKey: "linear",
+      redirectUris: [LINEAR_CALLBACK],
+      requestedScopes: ["read", "write"],
+    });
+    await begin(fixture, { providerKey: "linear" });
+    expect(latestAttempt(fixture)).toMatchObject({
+      oauthClientId: "tenant-client",
+      oauthClientRegistration: "pre_registered",
+      providerApplicationId: application.id,
+    });
   });
 
   test("fails closed with 409 on pin drift and 502 on discovery failure", async () => {
@@ -634,5 +687,75 @@ describe("vendor MCP oauth-app registration", () => {
       ).rejects.toMatchObject({ code });
     }
     expect(fixture.recordsOf("provider-application")).toHaveLength(0);
+  });
+});
+
+describe("platform OAuth authorization begin with an operator client", () => {
+  const searchConsole = CODE_PROVIDER_DEFINITION_INPUTS.find(
+    (input) => input.key === "google_search_console",
+  )!;
+  const googleCallback = `${PUBLIC_ORIGIN}/public/provider-connections/oauth/callback/google`;
+  const oauthApplications = parsePlatformOAuthAppRegistry(
+    JSON.stringify({
+      google: {
+        authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        clientAuthentication: "client_secret_post",
+        clientId: "configured-client-id",
+        redirectUri: googleCallback,
+        refreshTokenRequired: true,
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+      },
+    }),
+  );
+  const operatorClients = {
+    google_search_console: {
+      clientId: "operator-google",
+      providerKey: "google_search_console",
+      secretArn: "arn:aws:secretsmanager:us-east-2:123456789012:secret:google-AbCdEf",
+    },
+  };
+
+  test("authorizes with the operator's client and the provider's scopes", async () => {
+    const fixture = vendorMcpFixture({
+      oauthApplications,
+      operatorClients,
+      providers: [searchConsole],
+    });
+    const url = await begin(fixture, { providerKey: "google_search_console" });
+    expect(url.searchParams.get("client_id")).toBe("operator-google");
+    expect(url.searchParams.get("redirect_uri")).toBe(googleCallback);
+    expect(latestAttempt(fixture)).toMatchObject({
+      oauthClientId: "operator-google",
+      oauthClientRegistration: "operator",
+      requestedScopes: ["email", "https://www.googleapis.com/auth/webmasters.readonly", "openid"],
+    });
+    expect(latestAttempt(fixture)).not.toHaveProperty("providerApplicationId");
+  });
+
+  test("prefers the environment's own app, and still requires one without an operator client", async () => {
+    const fixture = vendorMcpFixture({
+      oauthApplications,
+      operatorClients,
+      providers: [searchConsole],
+    });
+    const application = await registerApplication(fixture, {
+      clientId: "tenant-google",
+      clientSecret: "tenant-secret",
+      displayName: "Search Console",
+      providerKey: "google_search_console",
+      redirectUris: [googleCallback],
+      requestedScopes: ["https://www.googleapis.com/auth/webmasters.readonly"],
+    });
+    await begin(fixture, { providerKey: "google_search_console" });
+    expect(latestAttempt(fixture)).toMatchObject({ providerApplicationId: application.id });
+    expect(latestAttempt(fixture)).not.toHaveProperty("oauthClientRegistration");
+
+    const without = vendorMcpFixture({ oauthApplications, providers: [searchConsole] });
+    expect(
+      without.service.invoke(
+        "beginProviderAuthorization",
+        invocation({ providerKey: "google_search_console" }),
+      ),
+    ).rejects.toMatchObject({ code: "provider_application_required" });
   });
 });

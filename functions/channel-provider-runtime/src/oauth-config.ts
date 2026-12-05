@@ -1,10 +1,12 @@
 import { ProviderApplicationRecord, type Ulid } from "@deployments-ai/db";
 import {
+  operatorVendorMcpClientAuthentication,
   vendorMcpCanonicalUrl,
   vendorMcpClientMetadataUrl,
   vendorMcpOAuthAppConfig,
   vendorMcpOAuthPins,
   vendorMcpResource,
+  type OperatorOAuthClient,
   type PlatformOAuthAppConfig,
   type ProviderDefinition,
   type VendorMcpTokenEndpointAuthMethod,
@@ -12,13 +14,14 @@ import {
 import { Schema } from "effect";
 
 import type { OAuthRuntimeDependencies, OAuthScope } from "./oauth-runtime-dependencies.ts";
-import { appConfig } from "./oauth-validation.ts";
+import { appConfig, platformOperatorAppConfig } from "./oauth-validation.ts";
 import { required } from "./required-value.ts";
 import { vaultReference } from "./runtime.ts";
 
 type OAuthClientRegistration =
   | "client_id_metadata_document"
   | "dynamic_client_registration"
+  | "operator"
   | "pre_registered";
 
 type ProviderApplication = typeof ProviderApplicationRecord.Type;
@@ -35,7 +38,8 @@ export interface OAuthConfigSubject {
 
 export type ResolvedOAuthAppConfig =
   | {
-      readonly application: ProviderApplication;
+      /** Absent when the install operator's client authorized the connection. */
+      readonly application?: ProviderApplication;
       readonly config: PlatformOAuthAppConfig;
       readonly route: "platform_oauth";
     }
@@ -81,6 +85,35 @@ async function loadApplication(
   return Schema.decodeUnknownSync(ProviderApplicationRecord)(
     await dependencies.loadControlRecord(scope, "provider-application", applicationId),
   );
+}
+
+/** The operator client a connection was authorized with is gone or was replaced. */
+export class OperatorOAuthClientChangedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OperatorOAuthClientChangedError";
+  }
+}
+
+/**
+ * The install operator's client recorded on an attempt or connection. A missing client, or one
+ * whose client ID changed since the connection was authorized, fails closed: the connection's
+ * refresh token belongs to the recorded client and must be re-authorized.
+ */
+async function operatorClient(
+  dependencies: OAuthRuntimeDependencies,
+  subject: OAuthConfigSubject,
+): Promise<OperatorOAuthClient> {
+  const client = await dependencies.operatorClient(subject.providerKey);
+  if (!client) {
+    throw new OperatorOAuthClientChangedError("The operator OAuth client is no longer configured.");
+  }
+  if (client.clientId !== required(subject.oauthClientId, "Operator OAuth client id")) {
+    throw new OperatorOAuthClientChangedError(
+      "The operator OAuth client changed since the connection was authorized.",
+    );
+  }
+  return client;
 }
 
 /**
@@ -133,6 +166,27 @@ async function vendorMcpConfig(
       route: "vendor_mcp",
     };
   }
+  if (registration === "operator") {
+    const client = await operatorClient(dependencies, subject);
+    const clientAuthentication = operatorVendorMcpClientAuthentication(definition, client);
+    const config = vendorMcpOAuthAppConfig({ ...base, clientAuthentication });
+    return {
+      canonicalUrl,
+      config:
+        clientAuthentication === "none"
+          ? config
+          : {
+              ...config,
+              clientSecret: required(
+                (await dependencies.operatorCredentials(client)).clientSecret,
+                "clientSecret",
+              ),
+            },
+      definition,
+      resource,
+      route: "vendor_mcp",
+    };
+  }
   const application = await loadApplication(
     dependencies,
     scope,
@@ -180,6 +234,19 @@ export async function resolveOAuthAppConfig(
   const definition = definitions.resolve(subject.providerKey);
   if (definition?.route === "vendor_mcp") {
     return vendorMcpConfig(dependencies, scope, definition, subject);
+  }
+  if (subject.oauthClientRegistration === "operator") {
+    const client = await operatorClient(dependencies, subject);
+    return {
+      config: platformOperatorAppConfig(
+        subject.providerKey,
+        client,
+        await dependencies.operatorCredentials(client),
+        definitions,
+        dependencies.platformApps(),
+      ),
+      route: "platform_oauth",
+    };
   }
   const application = await loadApplication(
     dependencies,

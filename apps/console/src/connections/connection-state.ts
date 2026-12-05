@@ -62,7 +62,10 @@ export interface ProviderOAuthEntry {
   readonly appScopes: readonly string[];
   /** Vendor MCP only: how a pre-registered client authenticates at the token endpoint. */
   readonly tokenEndpointAuthMethods?: readonly TokenEndpointAuthMethod[];
-  /** Platform OAuth always needs an app; a vendor only when it accepts no other client. */
+  /**
+   * Whether connecting needs an OAuth app: never when the install operator registered a client,
+   * otherwise always for platform OAuth and for a vendor that accepts no other client.
+   */
   readonly requiresApp: boolean;
 }
 

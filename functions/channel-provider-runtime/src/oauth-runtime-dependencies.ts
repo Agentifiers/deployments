@@ -10,12 +10,18 @@ import {
 import { transactWithSemanticEvents, type SemanticEventRecordValue } from "@deployments-ai/events";
 import {
   codeProviderDefinitionRegistry,
+  makeOperatorOAuthClientSource,
+  operatorOAuthClientCredentials,
+  PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN_ENV,
   PLATFORM_OAUTH_PUBLIC_ORIGIN_ENV,
   PLATFORM_OAUTH_RETURN_ORIGINS_ENV,
   platformOAuthReturnOrigins,
+  type OperatorOAuthClient,
+  type OperatorOAuthClientSource,
   type PlatformOAuthAppRegistry,
   type ProviderDefinitionRegistry,
 } from "@deployments-ai/providers";
+import { loadAwsSecretString } from "@deployments-ai/secret-store";
 
 import {
   commitCredentialOwnershipMutation,
@@ -56,6 +62,12 @@ export interface OAuthRuntimeDependencies {
     input: ProviderConnectionReauthorizationRequired,
   ) => Promise<void>;
   readonly now: () => Date;
+  /** The install operator's OAuth client for a provider, if it registered one. */
+  readonly operatorClient: OperatorOAuthClientSource;
+  /** Secret values of an operator client, read from the operator's Secrets Manager secret. */
+  readonly operatorCredentials: (
+    client: OperatorOAuthClient,
+  ) => Promise<Readonly<Record<string, string>>>;
   /** OpenTofu `PLATFORM_OAUTH_APPS_JSON` registry (platform_oauth only). */
   readonly platformApps: () => PlatformOAuthAppRegistry;
   /** `PLATFORM_OAUTH_PUBLIC_ORIGIN`; required for vendor MCP OAuth and the CIMD document. */
@@ -80,6 +92,12 @@ export function defaultOAuthRuntimeDependencies(): OAuthRuntimeDependencies {
     id,
     markReauthorizationRequired: commitProviderConnectionReauthorizationRequired,
     now: () => new Date(),
+    operatorClient: makeOperatorOAuthClientSource(
+      process.env[PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN_ENV],
+      (arn) => loadAwsSecretString(arn),
+    ),
+    operatorCredentials: (client) =>
+      operatorOAuthClientCredentials(client, (arn) => loadAwsSecretString(arn)),
     platformApps: registry,
     publicOrigin: () => process.env[PLATFORM_OAUTH_PUBLIC_ORIGIN_ENV]?.trim() || undefined,
     returnOrigins: () => platformOAuthReturnOrigins(process.env[PLATFORM_OAUTH_RETURN_ORIGINS_ENV]),

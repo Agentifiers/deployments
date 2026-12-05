@@ -18,19 +18,22 @@ function access(definition: ProviderDefinition): ProviderCatalogEntry["access"] 
 
 /**
  * The API checks app scopes against the vendor MCP server's pinned scopes, or the definition's
- * for platform OAuth, and a vendor without client metadata documents or dynamic registration
- * refuses to begin until an app is registered.
+ * for platform OAuth. Platform OAuth, and a vendor without client metadata documents or dynamic
+ * registration, refuse to begin until an app is registered, unless the install operator
+ * registered a client for the provider.
  */
-function oauthEntry(definition: ProviderDefinition): ProviderOAuthEntry {
+function oauthEntry(definition: ProviderDefinition, operatorClient: boolean): ProviderOAuthEntry {
   const callbackKey = definition.oauthProviderKey ?? definition.key;
   const authorization = definition.mcpServer?.authorization;
   if (authorization?.kind !== "oauth") {
-    return { appScopes: definition.authorizationScopes, callbackKey, requiresApp: true };
+    return { appScopes: definition.authorizationScopes, callbackKey, requiresApp: !operatorClient };
   }
   return {
     appScopes: authorization.scopes,
     callbackKey,
-    requiresApp: authorization.registrationMethods.every((method) => method === "pre_registered"),
+    requiresApp:
+      !operatorClient &&
+      authorization.registrationMethods.every((method) => method === "pre_registered"),
     tokenEndpointAuthMethods: authorization.tokenEndpointAuthMethods,
   };
 }
@@ -41,7 +44,10 @@ function oauthEntry(definition: ProviderDefinition): ProviderOAuthEntry {
  * challenge). The console and the API ship in one release, so this reads the same registry the
  * API validates against.
  */
-export function catalogEntry(definition: ProviderDefinition): ProviderCatalogEntry | undefined {
+export function catalogEntry(
+  definition: ProviderDefinition,
+  operatorOAuthProviders: ReadonlySet<string> = new Set(),
+): ProviderCatalogEntry | undefined {
   const kind = access(definition);
   if (kind === undefined) return undefined;
   const server = definition.mcpServer;
@@ -62,19 +68,28 @@ export function catalogEntry(definition: ProviderDefinition): ProviderCatalogEnt
     ...(server?.tenant ? { resource: { label: server.tenant.label, template: server.url } } : {}),
   };
   return kind === "oauth"
-    ? { ...base, access: kind, oauth: oauthEntry(definition) }
+    ? {
+        ...base,
+        access: kind,
+        oauth: oauthEntry(definition, operatorOAuthProviders.has(definition.key)),
+      }
     : { ...base, access: kind };
 }
 
 let catalog: readonly ProviderCatalogEntry[] | undefined;
 
-/** Every configured provider the console can connect, by display name. */
-export function providerCatalog(): readonly ProviderCatalogEntry[] {
+/**
+ * Every configured provider the console can connect, by display name. `operatorOAuthProviders`
+ * is the process's fixed configuration, so the first call's value is cached.
+ */
+export function providerCatalog(
+  operatorOAuthProviders: ReadonlySet<string> = new Set(),
+): readonly ProviderCatalogEntry[] {
   catalog ??= codeProviderDefinitionRegistry()
     .list()
     .filter((definition) => definition.status === "configured")
     .flatMap((definition) => {
-      const entry = catalogEntry(definition);
+      const entry = catalogEntry(definition, operatorOAuthProviders);
       return entry ? [entry] : [];
     })
     .toSorted((left, right) => left.displayName.localeCompare(right.displayName));

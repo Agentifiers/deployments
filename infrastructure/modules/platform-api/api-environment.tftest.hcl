@@ -106,22 +106,23 @@ variables {
     arn           = "arn:aws:lambda:us-east-2:123456789012:function:agent-runtime-model-token-brain"
     function_name = "agent-runtime-model-token-brain"
   }
-  model_grants_parameter_arn      = "arn:aws:ssm:us-east-2:123456789012:parameter/models/model-grants-json"
-  oauth_apps_json                 = "{}"
-  oauth_public_origin             = "https://abcdefghij.execute-api.us-east-2.amazonaws.com"
-  oauth_refresh_function_arn      = "arn:aws:lambda:us-east-2:123456789012:function:oauth-refresh"
-  oauth_refresh_function_name     = "oauth-refresh"
-  oauth_return_origins            = ["https://app.dev.platform.example"]
-  observability_base_url          = "http://hot-plane.observability.internal:3000"
-  observability_secret_arn        = "arn:aws:ssm:us-east-2:123456789012:parameter/agent-observability/hot-plane/service-token"
-  observability_secret_version_id = "12"
-  platform_artifact_bucket_arn    = "arn:aws:s3:::artifacts-123456789012"
-  platform_artifact_bucket_name   = "artifacts-123456789012"
-  request_admission_table_arn     = "arn:aws:dynamodb:us-east-2:123456789012:table/request-admission"
-  request_admission_table_name    = "request-admission"
-  route53_zone_id                 = "Z0000000000000000000"
-  runtime_api_function_name       = "agent-runtime-api"
-  runtime_api_invoke_arn          = "arn:aws:apigateway:us-east-2:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-2:123456789012:function:agent-runtime-api/invocations"
+  model_grants_parameter_arn           = "arn:aws:ssm:us-east-2:123456789012:parameter/models/model-grants-json"
+  oauth_apps_json                      = "{}"
+  oauth_operator_clients_parameter_arn = "arn:aws:ssm:us-east-2:123456789012:parameter/channel/operator-oauth-clients"
+  oauth_public_origin                  = "https://abcdefghij.execute-api.us-east-2.amazonaws.com"
+  oauth_refresh_function_arn           = "arn:aws:lambda:us-east-2:123456789012:function:oauth-refresh"
+  oauth_refresh_function_name          = "oauth-refresh"
+  oauth_return_origins                 = ["https://app.dev.platform.example"]
+  observability_base_url               = "http://hot-plane.observability.internal:3000"
+  observability_secret_arn             = "arn:aws:ssm:us-east-2:123456789012:parameter/agent-observability/hot-plane/service-token"
+  observability_secret_version_id      = "12"
+  platform_artifact_bucket_arn         = "arn:aws:s3:::artifacts-123456789012"
+  platform_artifact_bucket_name        = "artifacts-123456789012"
+  request_admission_table_arn          = "arn:aws:dynamodb:us-east-2:123456789012:table/request-admission"
+  request_admission_table_name         = "request-admission"
+  route53_zone_id                      = "Z0000000000000000000"
+  runtime_api_function_name            = "agent-runtime-api"
+  runtime_api_invoke_arn               = "arn:aws:apigateway:us-east-2:lambda:path/2015-03-31/functions/arn:aws:lambda:us-east-2:123456789012:function:agent-runtime-api/invocations"
   system_observer_role_arns = [
     "arn:aws:iam::123456789012:role/platform-observer",
     "arn:aws:iam::123456789012:role/vendor/install-reader",
@@ -205,6 +206,7 @@ run "every_api_function_environment_fits_with_install_length_values" {
           "DEPLOYMENTS_AI_CREDENTIAL_KMS_KEY_ARN",
           "DEPLOYMENTS_AI_OAUTH_REFRESH_FUNCTION_NAME",
           "PLATFORM_OAUTH_APPS_JSON",
+          "PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN",
           "PLATFORM_OAUTH_PUBLIC_ORIGIN",
           "PLATFORM_OAUTH_RETURN_ORIGINS",
         ]

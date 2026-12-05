@@ -18,6 +18,7 @@ import {
 import {
   createProviderDefinitionRegistry,
   platformOAuthStateHash,
+  type OperatorOAuthClient,
   type PlatformOAuthAppRegistry,
   type ProviderDefinitionInput,
 } from "@deployments-ai/providers";
@@ -212,6 +213,13 @@ function fakeVault(harness: Pick<OAuthHarness, "vaultEntries" | "vaultWrites">) 
 export function oauthHarness(
   extraInputs: readonly ProviderDefinitionInput[] = [],
   options: {
+    /** Install operator clients by provider key, with each one's secret values. */
+    readonly operatorClients?: Readonly<
+      Record<
+        string,
+        { readonly client: OperatorOAuthClient; readonly values: Record<string, string> }
+      >
+    >;
     readonly platformApps?: PlatformOAuthAppRegistry;
     readonly publicOrigin?: string;
   } = { publicOrigin: PUBLIC_ORIGIN },
@@ -272,6 +280,9 @@ export function oauthHarness(
       harness.marks.push(input);
     },
     now: () => harness.clock,
+    operatorClient: async (providerKey) => options.operatorClients?.[providerKey]?.client,
+    operatorCredentials: async (client) =>
+      options.operatorClients?.[client.providerKey]?.values ?? {},
     platformApps: () => options.platformApps ?? {},
     publicOrigin: () => options.publicOrigin,
     returnOrigins: () => [RETURN_ORIGIN],

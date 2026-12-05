@@ -69,6 +69,16 @@ describe("catalogEntry", () => {
       "openid",
     ]);
   });
+
+  test("needs no OAuth app for a provider the install operator registered a client for", () => {
+    const operator = new Set(["google_ads", "github"]);
+    expect(
+      ["google_ads", "github", "google_calendar"].map((key) => {
+        const provider = catalogEntry(registry.resolve(key)!, operator);
+        return provider?.access === "oauth" ? provider.oauth.requiresApp : undefined;
+      }),
+    ).toEqual([false, false, true]);
+  });
 });
 
 describe("providerCatalog", () => {

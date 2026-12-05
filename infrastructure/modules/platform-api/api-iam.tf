@@ -17,6 +17,15 @@ data "aws_iam_policy_document" "lambda" {
     }
   }
 
+  dynamic "statement" {
+    for_each = trimspace(var.oauth_operator_clients_parameter_arn) == "" ? [] : [1]
+    content {
+      sid       = "ReadOperatorOAuthClients"
+      actions   = ["ssm:GetParameter"]
+      resources = [var.oauth_operator_clients_parameter_arn]
+    }
+  }
+
   statement {
     sid       = "ReadSystemOperatorConfiguration"
     actions   = ["ssm:GetParameter"]

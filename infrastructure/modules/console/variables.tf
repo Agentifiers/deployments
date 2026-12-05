@@ -143,6 +143,13 @@ variable "oauth_callback_origin" {
   }
 }
 
+variable "operator_oauth_providers" {
+  description = "Provider keys with an operator OAuth client that environments without their own OAuth app fall back to. Empty configures none."
+  type        = list(string)
+  default     = []
+  nullable    = false
+}
+
 variable "stream_gateway_url" {
   description = "Exact https origin of the public stream gateway. The console shows it on the Integrate page; empty hides it."
   type        = string

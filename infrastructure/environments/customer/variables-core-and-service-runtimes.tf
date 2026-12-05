@@ -292,6 +292,17 @@ variable "channel_provider_oauth_apps_json" {
   }
 }
 
+variable "channel_provider_operator_oauth_clients" {
+  description = "Secret-free operator OAuth clients keyed by provider key; {} configures none. An environment without its own OAuth app for a provider falls back to this client. Each secret_arn names a Secrets Manager secret whose SecretString is a JSON object of string values with at least clientSecret; extra fields are provider credential fields such as a developer token. secret_arn is required unless token_endpoint_auth_method is none."
+  type = map(object({
+    client_id                  = string
+    secret_arn                 = optional(string)
+    token_endpoint_auth_method = optional(string)
+  }))
+  default  = {}
+  nullable = false
+}
+
 variable "channel_provider_oauth_return_origins" {
   description = "Allowlist of exact HTTPS origins (for example https://app.example.com) the provider OAuth callback may redirect the browser to via the authorization returnTo URL. Empty disables returnTo redirects."
   type        = list(string)

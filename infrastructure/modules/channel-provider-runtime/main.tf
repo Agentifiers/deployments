@@ -29,6 +29,9 @@ locals {
   }
   runtime_functions  = toset(["channel-ingress", "channel-delivery", "credential-api", "oauth-api", "oauth-refresh", "provider-tools"])
   credential_writers = ["credential-api", "oauth-api", "oauth-refresh"]
+  operator_oauth_secret_arns = distinct([
+    for client in values(var.operator_oauth_clients) : client.secret_arn if client.secret_arn != null
+  ])
 }
 
 data "aws_iam_policy_document" "lambda_assume" {
@@ -303,6 +306,24 @@ data "aws_iam_policy_document" "runtime" {
         variable = "dynamodb:LeadingKeys"
         values   = ["GLOBAL#deploy-migration"]
       }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = contains(["oauth-api", "oauth-refresh"], each.key) ? [1] : []
+    content {
+      sid       = "ReadOperatorOAuthClients"
+      actions   = ["ssm:GetParameter"]
+      resources = [aws_ssm_parameter.operator_oauth_clients.arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = contains(["oauth-api", "oauth-refresh"], each.key) && length(local.operator_oauth_secret_arns) > 0 ? [1] : []
+    content {
+      sid       = "ReadOperatorOAuthClientSecrets"
+      actions   = ["secretsmanager:GetSecretValue"]
+      resources = local.operator_oauth_secret_arns
     }
   }
 

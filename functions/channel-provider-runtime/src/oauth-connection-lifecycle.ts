@@ -15,6 +15,7 @@ import {
 
 import type { ProviderConnection } from "./oauth-authorization-commit.ts";
 import {
+  OperatorOAuthClientChangedError,
   resolveOAuthAppConfig,
   type OAuthConfigSubject,
   type ResolvedOAuthAppConfig,
@@ -362,6 +363,14 @@ export async function refreshProviderConnection(
  */
 export function classifyOAuthRefreshFailure(cause: unknown): OAuthRefreshFailure {
   if (cause instanceof OAuthRefreshFailure) return cause;
+  if (cause instanceof OperatorOAuthClientChangedError) {
+    return new OAuthRefreshFailure(
+      "reauthorization_required",
+      "oauth_operator_client_changed",
+      "The install's OAuth client for this provider changed; the connection must be re-authorized.",
+      { cause },
+    );
+  }
   if (cause instanceof OAuthTokenEndpointError) {
     return cause.status === 400 || cause.status === 401
       ? new OAuthRefreshFailure(

@@ -15,6 +15,8 @@ import type {
 } from "@deployments-ai/mcp-client";
 import {
   createProviderDefinitionRegistry,
+  type OperatorOAuthClient,
+  type PlatformOAuthAppConfig,
   type ProviderDefinitionInput,
 } from "@deployments-ai/providers";
 import type { AdministrationApiService } from "./administration-api.ts";
@@ -294,6 +296,12 @@ export function invocation(
 
 export interface VendorMcpFixtureOptions {
   readonly vendorMcp?: boolean;
+  /** Install operator clients by provider key. */
+  readonly operatorClients?: Readonly<Record<string, OperatorOAuthClient>>;
+  /** `PLATFORM_OAUTH_APPS_JSON` protocol entries, for platform_oauth providers. */
+  readonly oauthApplications?: Readonly<Record<string, PlatformOAuthAppConfig>>;
+  /** Extra provider definitions beside the fixture's vendor MCP providers. */
+  readonly providers?: readonly ProviderDefinitionInput[];
   readonly discover?: (input: DiscoverMcpAuthorizationInput) => Promise<McpDiscoveredAuthorization>;
   readonly register?: (
     input: RegisterDynamicOAuthClientInput,
@@ -358,9 +366,17 @@ export function vendorMcpFixture(options: VendorMcpFixtureOptions = {}): VendorM
     },
     mcpDiscovery: { discover: unused },
     now: () => new Date("2026-10-01T12:00:00.000Z"),
+    ...(options.oauthApplications ? { oauthApplications: options.oauthApplications } : {}),
     oauthReturnOrigins: [RETURN_ORIGIN],
+    operatorOAuthClient: async (providerKey) => options.operatorClients?.[providerKey],
     providerVerification: { verify: unused },
-    providers: createProviderDefinitionRegistry([notionInput, linearInput, acmeInput, githubInput]),
+    providers: createProviderDefinitionRegistry([
+      notionInput,
+      linearInput,
+      acmeInput,
+      githubInput,
+      ...(options.providers ?? []),
+    ]),
     resolveEnvironment: async () => ({
       id: ENVIRONMENT_ID,
       organizationId: ORGANIZATION_ID,

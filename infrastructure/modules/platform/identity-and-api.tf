@@ -159,6 +159,7 @@ module "platform_api" {
   model_grants_parameter_arn                 = try(module.model_runtime[0].model_grants_parameter_arn, "")
   network                                    = local.private_network
   oauth_apps_json                            = var.channel_provider_oauth_apps_json
+  oauth_operator_clients_parameter_arn       = one(module.channel_provider_runtime[*].operator_oauth_clients_parameter_arn)
   oauth_public_origin                        = one(module.channel_provider_runtime[*].oauth_public_origin)
   oauth_refresh_function_arn                 = one(module.channel_provider_runtime[*].oauth_refresh_function_arn)
   oauth_refresh_function_name                = one(module.channel_provider_runtime[*].oauth_refresh_function_name)

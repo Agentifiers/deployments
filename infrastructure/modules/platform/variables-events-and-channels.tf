@@ -76,6 +76,37 @@ variable "channel_provider_oauth_apps_json" {
   default     = "{}"
 }
 
+variable "channel_provider_operator_oauth_clients" {
+  description = "Secret-free operator OAuth clients keyed by provider key; an environment without its own OAuth app for a provider falls back to this client. Each client secret lives in the named Secrets Manager secret, whose SecretString is a JSON object of string values with at least clientSecret; extra fields are provider credential fields such as a developer token. secret_arn is required unless token_endpoint_auth_method is none."
+  type = map(object({
+    client_id                  = string
+    secret_arn                 = optional(string)
+    token_endpoint_auth_method = optional(string)
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for provider in keys(var.channel_provider_operator_oauth_clients) : can(regex("^[a-z][a-z0-9]*(_[a-z0-9]+)*$", provider))])
+    error_message = "channel_provider_operator_oauth_clients keys must be provider keys such as google or google_ads."
+  }
+
+  validation {
+    condition     = alltrue([for client in values(var.channel_provider_operator_oauth_clients) : client.token_endpoint_auth_method == null || contains(["none", "client_secret_basic", "client_secret_post"], coalesce(client.token_endpoint_auth_method, "none"))])
+    error_message = "channel_provider_operator_oauth_clients token_endpoint_auth_method must be none, client_secret_basic, or client_secret_post."
+  }
+
+  validation {
+    condition     = alltrue([for client in values(var.channel_provider_operator_oauth_clients) : client.secret_arn == null || can(regex("^arn:[^:]+:secretsmanager:[^:]+:[0-9]{12}:secret:.+$", coalesce(client.secret_arn, "-")))])
+    error_message = "channel_provider_operator_oauth_clients secret_arn must be a Secrets Manager secret ARN."
+  }
+
+  validation {
+    condition     = alltrue([for client in values(var.channel_provider_operator_oauth_clients) : client.secret_arn != null || client.token_endpoint_auth_method == "none"])
+    error_message = "channel_provider_operator_oauth_clients secret_arn is required unless token_endpoint_auth_method is none."
+  }
+}
+
 variable "channel_provider_oauth_return_origins" {
   description = "Allowlist of exact HTTPS origins (for example https://app.example.com) the provider OAuth callback may redirect the browser to via the authorization returnTo URL. Empty disables returnTo redirects."
   type        = list(string)

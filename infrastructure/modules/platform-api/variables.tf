@@ -636,6 +636,21 @@ variable "tenant_limit_defaults_json" {
   type        = string
 }
 
+variable "oauth_operator_clients_parameter_arn" {
+  description = "SSM parameter ARN holding the secret-free operator OAuth clients JSON the administration routes read; empty when the channel/provider runtime is disabled."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition = (
+      trimspace(var.oauth_operator_clients_parameter_arn) == "" ||
+      can(regex("^arn:[^:]+:ssm:[^:]+:[0-9]{12}:parameter/.+$", trimspace(var.oauth_operator_clients_parameter_arn)))
+    )
+    error_message = "oauth_operator_clients_parameter_arn must be empty or an SSM parameter ARN."
+  }
+}
+
 variable "oauth_public_origin" {
   description = "Exact https origin of the channel/provider public API serving OAuth callbacks and client metadata."
   type        = string

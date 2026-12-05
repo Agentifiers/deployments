@@ -58,6 +58,8 @@ export const OAuthClientRegistration = Schema.Literals([
   "pre_registered",
   "client_id_metadata_document",
   "dynamic_client_registration",
+  /** The install operator's client for the provider; no provider-application backs it. */
+  "operator",
 ]);
 
 export const oauthAuthorizationAttemptFields = {

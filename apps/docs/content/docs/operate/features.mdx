@@ -41,6 +41,29 @@ Each step retries on failure. Work that keeps failing lands in the `memory-searc
 
 Every deploy also runs the `activateSearchPlacements` stage, which activates any organization that still has no index, such as one created before your installation ran this release. Organizations that already have one are left unchanged. `bun run memory:search:control` and `bun run brain:search:control` stay available to move an organization's index to another target; `functions/memory-runtime/README.md` describes them.
 
+### Operator OAuth clients
+
+By default every environment registers its own OAuth app for each provider that needs one. When your organizations should connect a provider without that step, register one OAuth client with the provider yourself and list it in `channel_provider_operator_oauth_clients`. An environment that has no active OAuth app for the provider then authorizes with your client. An environment's own app always wins, and for vendor-hosted MCP servers your client comes before automatic client registration.
+
+1. Create the client at the provider with the callback `<channel API origin>/public/provider-connections/oauth/callback/<callback key>`. The callback key is the provider's `oauthProviderKey`, the provider key with `_` replaced by `-`.
+2. Store its secret in Secrets Manager as a JSON object of strings with at least `clientSecret`. Add any provider credential field the provider's request headers reference, such as a Google Ads developer token.
+3. Add an entry keyed by provider key and deploy. Platform OAuth providers also need their protocol entry in `channel_provider_oauth_apps_json`.
+
+```hcl
+channel_provider_operator_oauth_clients = {
+  github = {
+    client_id  = "Iv1.0123456789abcdef"
+    secret_arn = "arn:<partition>:secretsmanager:<region>:<account>:secret:oauth/github-AbCdEf"
+  }
+  lattice = {
+    client_id                  = "lattice-client-id"
+    token_endpoint_auth_method = "none"
+  }
+}
+```
+
+`secret_arn` is required unless `token_endpoint_auth_method` is `none`. For vendor-hosted MCP servers, `token_endpoint_auth_method` defaults to the server's first pinned secret-bearing method and must be one the server pins; platform OAuth providers take it from their protocol entry. The OAuth Lambdas read the client list from SSM and the secrets from Secrets Manager on each authorization and refresh, so rotating a secret needs no deploy. Replacing a client ID or removing an entry marks every connection authorized with the old client as needing reauthorization at its next refresh.
+
 ## Off by default
 
 | Feature                       | Variable                                 | You supply                                                                                                        | Why it is off                                                                                                         |

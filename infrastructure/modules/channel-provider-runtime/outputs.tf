@@ -38,6 +38,11 @@ output "oauth_refresh_function_arn" {
   value       = aws_lambda_function.oauth_refresh.arn
 }
 
+output "operator_oauth_clients_parameter_arn" {
+  description = "SSM parameter ARN holding the secret-free operator OAuth clients JSON."
+  value       = aws_ssm_parameter.operator_oauth_clients.arn
+}
+
 output "oauth_public_origin" {
   description = "Exact https origin serving channel ingress, OAuth callbacks, and the vendor MCP client metadata document: the custom domain when one is set."
   value       = local.public_origin

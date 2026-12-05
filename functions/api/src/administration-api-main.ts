@@ -9,12 +9,14 @@ import {
 } from "@deployments-ai/db";
 import { createRemoteMcpClient } from "@deployments-ai/mcp-client";
 import {
+  makeOperatorOAuthClientSource,
   OAUTH_REFRESH_FUNCTION_NAME_ENV,
   PLATFORM_OAUTH_PUBLIC_ORIGIN_ENV,
   PLATFORM_OAUTH_RETURN_ORIGINS_ENV,
   parsePlatformOAuthAppRegistry,
   platformOAuthReturnOrigins,
 } from "@deployments-ai/providers";
+import { loadAwsSecretString } from "@deployments-ai/secret-store";
 import { createAdministrationApi } from "./administration-api.ts";
 import { makeAdministrationPersistence } from "./administration-persistence.ts";
 import {
@@ -31,6 +33,7 @@ import { makeVendorMcpAdministrationDependencies } from "./vendor-mcp-runtime.ts
 const ADMINISTRATION_API_ENV = {
   credentialKmsKeyArn: "DEPLOYMENTS_AI_CREDENTIAL_KMS_KEY_ARN",
   oauthApplications: "PLATFORM_OAUTH_APPS_JSON",
+  operatorOAuthClientsParameterArn: "PLATFORM_OAUTH_OPERATOR_CLIENTS_PARAMETER_ARN",
 } as const;
 
 export const handler = createApiLambdaHandler((foundation, environment) => {
@@ -77,6 +80,10 @@ export const handler = createApiLambdaHandler((foundation, environment) => {
       requiredEnvironment(environment, ADMINISTRATION_API_ENV.oauthApplications),
     ),
     oauthReturnOrigins: platformOAuthReturnOrigins(environment[PLATFORM_OAUTH_RETURN_ORIGINS_ENV]),
+    operatorOAuthClient: makeOperatorOAuthClientSource(
+      environment[ADMINISTRATION_API_ENV.operatorOAuthClientsParameterArn],
+      (arn) => loadAwsSecretString(arn),
+    ),
     providerVerification: makeAdministrationProviderVerifier(),
     resolveEnvironment: async (invocation) => {
       if (!invocation.identity || !invocation.scope.environmentId) return undefined;

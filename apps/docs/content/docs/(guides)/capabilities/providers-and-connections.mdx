@@ -49,7 +49,7 @@ Secrets you submit (client secrets, API keys, tokens) go to the [credential vaul
 
 ## Connect with OAuth
 
-1. Register an OAuth app with your client ID, client secret, redirect URIs, and requested scopes. The requested scopes must be a subset of the provider's. Vendor MCP providers can also accept a `registration` of `{ "method": "pre_registered" }` with an optional `tokenEndpointAuthMethod` of `none`, `client_secret_basic`, or `client_secret_post`. Some vendor MCP providers register a client automatically, so you can skip this step for them.
+1. Register an OAuth app with your client ID, client secret, redirect URIs, and requested scopes. The requested scopes must be a subset of the provider's. Vendor MCP providers can also accept a `registration` of `{ "method": "pre_registered" }` with an optional `tokenEndpointAuthMethod` of `none`, `client_secret_basic`, or `client_secret_post`. Some vendor MCP providers register a client automatically, so you can skip this step for them. You can also skip it for any provider the installation's operator registered a client for; the environment's own app wins when it has one.
 2. Start authorization with `POST /v1/connections`. The response has an `authorizationUrl` and an `expiresAt`. The attempt expires after 10 minutes.
 3. Open the URL in a browser and consent. The provider calls the platform's callback, which exchanges the code and creates the connection with its token credential.
 

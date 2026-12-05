@@ -25,6 +25,11 @@ export interface ConsoleConfig {
   readonly streamGatewayUrl?: string;
   /** Documentation site origin (`CONSOLE_DOCS_ORIGIN`); unset hides links to the docs. */
   readonly docsOrigin?: string;
+  /**
+   * Providers the install operator registered an OAuth client for
+   * (`CONSOLE_OPERATOR_OAUTH_PROVIDERS`, comma-separated). They connect without an OAuth app.
+   */
+  readonly operatorOAuthProviders: readonly string[];
 }
 
 export type ConsoleEnvironment = Readonly<Record<string, string | undefined>>;
@@ -138,6 +143,10 @@ export function parseConsoleConfig(environment: ConsoleEnvironment): ConsoleConf
   const oauthCallbackOrigin = optionalOrigin("CONSOLE_OAUTH_CALLBACK_ORIGIN");
   const streamGatewayUrl = optionalOrigin("CONSOLE_STREAM_GATEWAY_URL");
   const docsOrigin = optionalOrigin("CONSOLE_DOCS_ORIGIN");
+  const operatorOAuthProviders = (environment.CONSOLE_OPERATOR_OAUTH_PROVIDERS ?? "")
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean);
   if (
     !publicOrigin ||
     !platformApiUrl ||
@@ -152,6 +161,7 @@ export function parseConsoleConfig(environment: ConsoleEnvironment): ConsoleConf
   return {
     identityIssuer,
     identityTableName,
+    operatorOAuthProviders,
     platformApiUrl,
     publicOrigin,
     sessionKmsKeyArn,

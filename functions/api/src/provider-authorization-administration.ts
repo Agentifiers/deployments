@@ -20,6 +20,17 @@ import type { AdministrationPersistenceContext } from "./administration-persiste
 import { asObject, id, recordOperations, strings, text } from "./administration-persistence.ts";
 import { makeVendorMcpAuthorization } from "./vendor-mcp-authorization-begin.ts";
 
+type ProviderApplication = Extract<PlatformRecord, { readonly itemType: "provider-application" }>;
+
+/** The OAuth client a platform OAuth authorization runs with. */
+interface PlatformOAuthClient {
+  /** Scopes the authorization may request: the app's registered scopes, else the provider's. */
+  readonly allowedScopes: readonly string[];
+  /** Absent when the install operator's client is used. */
+  readonly application?: ProviderApplication;
+  readonly clientId: string;
+}
+
 /** Route-specific inputs to the shared state, PKCE, and attempt persistence. */
 interface AuthorizationPlan {
   readonly config: PlatformOAuthAppConfig;
@@ -31,6 +42,7 @@ interface AuthorizationPlan {
     readonly oauthClientId?: string;
     readonly oauthClientRegistration?:
       | "pre_registered"
+      | "operator"
       | "client_id_metadata_document"
       | "dynamic_client_registration";
     readonly oauthIssParameterSupported?: boolean;
@@ -54,52 +66,91 @@ export function makeProviderAuthorizationAdministration(context: AdministrationP
   } = context;
   const { planVendorMcpAuthorization } = makeVendorMcpAuthorization(context);
 
+  /**
+   * The tenant's own OAuth app: the one named in the request, else its only active app for
+   * the provider. `undefined` when it has none, so the install operator's client applies.
+   */
+  async function tenantApplication(
+    invocation: AdministrationInvocation,
+    definition: ProviderDefinition,
+    body: Readonly<Record<string, unknown>>,
+  ): Promise<ProviderApplication | undefined> {
+    if (body.providerApplicationId) {
+      return (await getRecord(
+        invocation,
+        "provider-application",
+        id(text(body.providerApplicationId, "providerApplicationId")),
+      )) as ProviderApplication;
+    }
+    const applications = await listAllRecordsConsistently(
+      invocation,
+      "provider-application",
+      (record) =>
+        record.itemType === "provider-application" &&
+        record.data.providerKey === definition.key &&
+        record.data.status === "active",
+    );
+    if (applications.length > 1) {
+      throw new PersistenceError(
+        "unprocessable",
+        "provider_application_required",
+        "Specify the active OAuth application to use.",
+      );
+    }
+    return applications[0] as ProviderApplication | undefined;
+  }
+
+  /** The client an authorization runs with: the tenant's app, else the operator's client. */
+  async function platformOAuthClient(
+    definition: ProviderDefinition,
+    application: ProviderApplication | undefined,
+    redirectUri: string,
+  ): Promise<PlatformOAuthClient> {
+    if (application) {
+      if (application.data.providerKey !== definition.key || application.data.status !== "active") {
+        throw new PersistenceError(
+          "unprocessable",
+          "provider_application_mismatch",
+          "OAuth application does not match the requested provider.",
+        );
+      }
+      if (!application.data.redirectUris.includes(redirectUri)) {
+        throw new PersistenceError(
+          "unprocessable",
+          "oauth_redirect_uri_mismatch",
+          "OAuth application redirect URIs do not include the configured platform callback.",
+        );
+      }
+      if (!application.data.clientSecretRef) {
+        throw new PersistenceError(
+          "unprocessable",
+          "oauth_application_secret_required",
+          "OAuth application has no active client secret.",
+        );
+      }
+      return {
+        allowedScopes: application.data.requestedScopes,
+        application,
+        clientId: application.data.clientId,
+      };
+    }
+    const operator = await dependencies.operatorOAuthClient?.(definition.key);
+    if (!operator) {
+      throw new PersistenceError(
+        "unprocessable",
+        "provider_application_required",
+        "Specify the active OAuth application to use.",
+      );
+    }
+    return { allowedScopes: definition.authorizationScopes, clientId: operator.clientId };
+  }
+
   async function planPlatformOAuthAuthorization(
     invocation: AdministrationInvocation,
     definition: ProviderDefinition,
     body: Readonly<Record<string, unknown>>,
   ): Promise<AuthorizationPlan> {
-    let application: Extract<PlatformRecord, { readonly itemType: "provider-application" }>;
-    if (body.providerApplicationId) {
-      application = (await getRecord(
-        invocation,
-        "provider-application",
-        id(text(body.providerApplicationId, "providerApplicationId")),
-      )) as typeof application;
-    } else {
-      const applications = await listAllRecordsConsistently(
-        invocation,
-        "provider-application",
-        (record) =>
-          record.itemType === "provider-application" &&
-          record.data.providerKey === definition.key &&
-          record.data.status === "active",
-      );
-      if (applications.length !== 1) {
-        throw new PersistenceError(
-          "unprocessable",
-          "provider_application_required",
-          "Specify the active OAuth application to use.",
-        );
-      }
-      application = applications[0] as typeof application;
-    }
-    if (application.data.providerKey !== definition.key || application.data.status !== "active") {
-      throw new PersistenceError(
-        "unprocessable",
-        "provider_application_mismatch",
-        "OAuth application does not match the requested provider.",
-      );
-    }
-    const requestedScopes =
-      body.requestedScopes === undefined
-        ? application.data.requestedScopes
-        : strings(body.requestedScopes, "requestedScopes");
-    assertScopes(requestedScopes, application.data.requestedScopes);
-    const rawRequestedResource =
-      body.requestedResource === undefined
-        ? undefined
-        : text(body.requestedResource, "requestedResource");
+    const application = await tenantApplication(invocation, definition, body);
     const oauthKey = definition.oauthProviderKey ?? definition.key;
     const base = dependencies.oauthApplications?.[oauthKey];
     if (!base) {
@@ -109,6 +160,16 @@ export function makeProviderAuthorizationAdministration(context: AdministrationP
         "OAuth provider configuration is unavailable.",
       );
     }
+    const client = await platformOAuthClient(definition, application, base.redirectUri);
+    const requestedScopes =
+      body.requestedScopes === undefined
+        ? client.allowedScopes
+        : strings(body.requestedScopes, "requestedScopes");
+    assertScopes(requestedScopes, client.allowedScopes);
+    const rawRequestedResource =
+      body.requestedResource === undefined
+        ? undefined
+        : text(body.requestedResource, "requestedResource");
     let requestedResource: string | undefined;
     if (rawRequestedResource !== undefined) {
       if (base.tokenAuthorizedAccountIdsPath) {
@@ -135,28 +196,16 @@ export function makeProviderAuthorizationAdministration(context: AdministrationP
         }
       }
     }
-    if (!application.data.redirectUris.includes(base.redirectUri)) {
-      throw new PersistenceError(
-        "unprocessable",
-        "oauth_redirect_uri_mismatch",
-        "OAuth application redirect URIs do not include the configured platform callback.",
-      );
-    }
-    if (!application.data.clientSecretRef) {
-      throw new PersistenceError(
-        "unprocessable",
-        "oauth_application_secret_required",
-        "OAuth application has no active client secret.",
-      );
-    }
-    const config = {
-      ...base,
-      clientId: application.data.clientId,
-    } satisfies PlatformOAuthAppConfig;
+    const config = { ...base, clientId: client.clientId } satisfies PlatformOAuthAppConfig;
     return {
-      attempt: requestedResource ? { requestedResource } : {},
+      attempt: {
+        ...(requestedResource ? { requestedResource } : {}),
+        ...(client.application
+          ? {}
+          : { oauthClientId: client.clientId, oauthClientRegistration: "operator" as const }),
+      },
       config,
-      providerApplicationId: application.data.id,
+      ...(client.application ? { providerApplicationId: client.application.data.id } : {}),
       requestedScopes,
       ...(requestedResource && !config.tokenAuthorizedAccountIdsPath
         ? { resource: requestedResource }

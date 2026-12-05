@@ -48,6 +48,7 @@ module "channel_provider_runtime" {
   network                                = var.agent_runtime_enabled ? local.private_network : null
   oauth_apps_json                        = var.channel_provider_oauth_apps_json
   oauth_return_origins                   = local.oauth_return_origins
+  operator_oauth_clients                 = var.channel_provider_operator_oauth_clients
   permissions_boundary_arn               = var.iam_permissions_boundary_arn
   rcs_provider_role_arns                 = var.channel_provider_rcs_role_arns
   route53_zone_id                        = trimspace(var.channel_provider_domain_name) == "" ? "" : var.platform_api_route53_zone_id

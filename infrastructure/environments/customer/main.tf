@@ -188,16 +188,17 @@ module "platform" {
   event_dispatcher_artifact_key     = var.event_dispatcher_artifact_key
   event_dispatcher_artifact_version = var.event_dispatcher_artifact_version
 
-  channel_provider_runtime_enabled      = var.channel_provider_runtime_enabled
-  channel_provider_artifact_bucket      = var.channel_provider_artifact_bucket
-  channel_provider_artifact_key         = var.channel_provider_artifact_key
-  channel_provider_artifact_version     = var.channel_provider_artifact_version
-  channel_provider_domain_name          = var.channel_provider_domain_name
-  channel_provider_jwt_audience         = [local.api_audience]
-  channel_provider_jwt_issuer           = local.identity_issuer
-  channel_provider_oauth_apps_json      = var.channel_provider_oauth_apps_json
-  channel_provider_oauth_return_origins = var.channel_provider_oauth_return_origins
-  channel_provider_rcs_role_arns        = var.channel_provider_rcs_role_arns
+  channel_provider_runtime_enabled        = var.channel_provider_runtime_enabled
+  channel_provider_artifact_bucket        = var.channel_provider_artifact_bucket
+  channel_provider_artifact_key           = var.channel_provider_artifact_key
+  channel_provider_artifact_version       = var.channel_provider_artifact_version
+  channel_provider_domain_name            = var.channel_provider_domain_name
+  channel_provider_jwt_audience           = [local.api_audience]
+  channel_provider_jwt_issuer             = local.identity_issuer
+  channel_provider_oauth_apps_json        = var.channel_provider_oauth_apps_json
+  channel_provider_oauth_return_origins   = var.channel_provider_oauth_return_origins
+  channel_provider_operator_oauth_clients = var.channel_provider_operator_oauth_clients
+  channel_provider_rcs_role_arns          = var.channel_provider_rcs_role_arns
 
   agent_email_activate_receipt_rule_set         = var.agent_email_activate_receipt_rule_set
   agent_email_artifact_bucket                   = var.agent_email_artifact_bucket
