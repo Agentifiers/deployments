@@ -209,12 +209,15 @@ export interface RuntimeMcpReadExecutionPlan extends RuntimeToolExecutionPlanBas
   readonly vendor?: ToolAdapterVendorMcpExecution;
 }
 
-/** Vendor MCP write; claimed before dispatch and never redispatched after an unknown outcome. */
+/**
+ * Remote MCP write: tenant MCP servers (no `vendor`) or synced vendor MCP tools. Claimed before
+ * dispatch and never redispatched after an unknown outcome.
+ */
 export interface RuntimeMcpMutationExecutionPlan extends RuntimeToolExecutionPlanBase {
   readonly effect: "execute" | "write";
   readonly kind: "mcp-mutation";
   readonly mcpToolName: string;
-  readonly vendor: ToolAdapterVendorMcpExecution;
+  readonly vendor?: ToolAdapterVendorMcpExecution;
 }
 
 export interface RuntimeBuiltinExecutionPlan extends RuntimeToolExecutionPlanBase {
@@ -385,22 +388,26 @@ export function executionPlan(
         };
   }
   if (remoteMcpToolName) {
-    if (adapter.effect !== "read") {
-      throw new RuntimeToolPlanError(
-        `Runtime MCP tool ${adapter.toolName} requires unsupported mutation semantics.`,
-      );
-    }
-    return {
-      adapter,
-      effect: "read",
-      fingerprint: toolPlanFingerprint({
-        adapter: adapterPlan,
-        backend: { kind: "mcp-read", mcpToolName: remoteMcpToolName },
-      }),
-      kind: "mcp-read",
-      mcpToolName: remoteMcpToolName,
-      requiredScopes,
-    };
+    const base = { adapter, mcpToolName: remoteMcpToolName, requiredScopes };
+    return adapter.effect === "read"
+      ? {
+          ...base,
+          effect: "read",
+          fingerprint: toolPlanFingerprint({
+            adapter: adapterPlan,
+            backend: { kind: "mcp-read", mcpToolName: remoteMcpToolName },
+          }),
+          kind: "mcp-read",
+        }
+      : {
+          ...base,
+          effect: adapter.effect,
+          fingerprint: toolPlanFingerprint({
+            adapter: adapterPlan,
+            backend: { kind: "mcp-mutation", mcpToolName: remoteMcpToolName },
+          }),
+          kind: "mcp-mutation",
+        };
   }
   if (adapter.execution?.type === "client") {
     return {

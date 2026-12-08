@@ -52,6 +52,10 @@ export function tenantMcpAdapter(
     properties: {},
     type: "object",
   },
+  overrides: {
+    readonly defaultPolicyAction?: "allow" | "require_approval";
+    readonly effect?: "execute" | "read" | "write";
+  } = {},
 ): ToolAdapterDefinition {
   return toolAdapterDefinitionFromRecord(
     Schema.decodeUnknownSync(ToolAdapterRecord)(
@@ -61,6 +65,7 @@ export function tenantMcpAdapter(
           defaultPolicyAction: "allow",
           description: "List analytics dataflows.",
           effect: "read",
+          ...overrides,
           environmentId,
           execution: { mcpServerId, remoteToolName, type: "mcp" },
           id: adapterId,

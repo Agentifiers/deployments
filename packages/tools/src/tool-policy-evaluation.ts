@@ -77,7 +77,7 @@ export function toolExecutionRoute(
         ? audit.mcpToolName.trim()
         : "";
   if (mcpToolName && execution?.type === "vendor_mcp") return "vendor_mcp";
-  if (mcpToolName) return definition.effect === "read" ? "mcp" : undefined;
+  if (mcpToolName) return "mcp";
   const native = providerNativeDefinitions.get(definition.toolName);
   if (execution?.type === "client") return "client";
   if (execution?.type === "hosted_code") return native ? undefined : "hosted_code";

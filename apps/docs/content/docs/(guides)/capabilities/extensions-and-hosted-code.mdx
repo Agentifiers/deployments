@@ -14,7 +14,7 @@ You choose the execution type when you create the extension. You cannot change i
 | `http_callback`  | Your public HTTPS endpoint               | `connection`   | Requires `providerKey` and `callbackSecret`.                                                                                 |
 | `hosted_code`    | A platform sandbox MicroVM, one per call | `catalog`      | JavaScript, TypeScript, or Python that you upload.                                                                           |
 | `client`         | Your caller (browser, app, device)       | `catalog`      | The run pauses until you submit the output. See [Approvals and client tools](/docs/capabilities/approvals-and-client-tools). |
-| `mcp`            | A custom MCP server you registered       | `connection`   | Read effect only. See [MCP servers](/docs/capabilities/mcp).                                                                 |
+| `mcp`            | A custom MCP server you registered       | `connection`   | Writes need approval by default. See [MCP servers](/docs/capabilities/mcp).                                                  |
 | `vendor_mcp`     | A vendor-hosted MCP server               | `connection`   | Read-only in this API. Connection tool sync creates and updates them.                                                        |
 
 `connection` tools need a connection grant and `authorization: "workspace"` in the agent manifest. `catalog` tools are decided by the extension's own `defaultPolicyAction`, and environment tool policies do not apply to them. See [Tools and tool policies](/docs/capabilities/tools).
@@ -25,8 +25,8 @@ You choose the execution type when you create the extension. You cannot change i
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `name`                | A tool name that no catalog tool uses (`tool_name_reserved`).                                                             |
 | `description`         | Required text the model sees.                                                                                             |
-| `effect`              | `read`, `write`, or `execute`. MCP extensions accept only `read`.                                                         |
-| `defaultPolicyAction` | `allow`, `require_approval`, or `deny`.                                                                                   |
+| `effect`              | `read`, `write`, or `execute`.                                                                                            |
+| `defaultPolicyAction` | `allow`, `require_approval`, or `deny`. Optional for MCP tools: `allow` for reads, `require_approval` otherwise.          |
 | `inputSchema`         | A JSON Schema with `type: "object"`. The `pattern` and `patternProperties` keywords are rejected (`unsafe_input_schema`). |
 | `requiredScopes`      | Scopes a grant must hold. With a `providerKey`, they must be scopes that provider supports.                               |
 | `outputSchema`        | Allowed only for client-executed and hosted code tools. Required for hosted code.                                         |

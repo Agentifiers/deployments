@@ -54,6 +54,8 @@ export interface RemoteMcpToolCall extends RemoteMcpEndpointRequest {
    * advertised definition is verified before `tools/call` and drift fails closed.
    */
   readonly expectedToolHash?: string;
+  /** Sent as the `tools/call` request's `_meta`. */
+  readonly meta?: Readonly<Record<string, unknown>>;
   /**
    * Invoked synchronously immediately before the `tools/call` request is sent (after
    * initialize, tools/list and the expectedToolHash check).

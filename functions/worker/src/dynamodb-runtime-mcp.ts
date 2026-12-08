@@ -18,7 +18,7 @@ import {
   type PlatformRecord,
   workerPersistence,
 } from "@deployments-ai/db";
-import { RemoteMcpError, type RemoteMcpClient } from "@deployments-ai/mcp-client";
+import type { RemoteMcpClient, RemoteMcpToolCallResult } from "@deployments-ai/mcp-client";
 import {
   codeProviderDefinitionRegistry,
   providerUsesNoCredential,
@@ -31,6 +31,7 @@ import type {
   ResolveRuntimeToolAuthorizationContext,
   RuntimeToolBindingRequest,
 } from "./runtime-tools.ts";
+import { RuntimeProviderMutationOutcomeUnknownError } from "./provider-mutation-claims.ts";
 import { executionSource } from "./runtime-provider-binding.ts";
 import {
   completedMcpExecution,
@@ -38,8 +39,9 @@ import {
   DEFAULT_RUNTIME_MCP_ARTIFACT_MAX_CHARACTERS,
   DEFAULT_RUNTIME_MCP_TIMEOUT_MS,
   mcpCredentialMaterials,
+  mcpToolCallMeta,
   positiveRuntimeMcpInteger,
-  remoteMcpFailureRetryable,
+  remoteMcpCallFailure,
   RuntimeMcpBindingValidationError,
   validMcpHeaderValue,
 } from "./runtime-mcp-results.ts";
@@ -458,27 +460,43 @@ export function createDynamoRuntimeMcp(options: DynamoRuntimeMcpOptions): {
         }
         throw new RuntimeToolPreparationRetryableError(request.toolName, cause);
       }
+      let argumentsWithConstraints: Readonly<Record<string, unknown>>;
       try {
-        let argumentsWithConstraints: Readonly<Record<string, unknown>>;
-        try {
-          argumentsWithConstraints = constrainedMcpArguments(
-            definition,
-            request.input,
-            resolved.authorization.data.externalResourceConstraints,
-          );
-        } catch (cause) {
-          throw new RuntimeToolExecutionKnownFailureError(request.toolName, cause);
-        }
-        const call = await options.client.callTool({
+        argumentsWithConstraints = constrainedMcpArguments(
+          definition,
+          request.input,
+          resolved.authorization.data.externalResourceConstraints,
+        );
+      } catch (cause) {
+        throw new RuntimeToolExecutionKnownFailureError(request.toolName, cause);
+      }
+      const mutation = definition.effect !== "read";
+      const meta = mcpToolCallMeta(definition, request);
+      const dispatch = { started: false };
+      let call: RemoteMcpToolCallResult;
+      try {
+        call = await options.client.callTool({
           arguments: argumentsWithConstraints,
           endpointOrigin: resolved.server.data.endpointOrigin,
           endpointPath: resolved.server.data.endpointPath,
           ...(headers && Object.keys(headers).length > 0 ? { headers } : {}),
+          ...(meta ? { meta } : {}),
+          onToolCallDispatch: () => {
+            dispatch.started = true;
+          },
           ...(request.signal ? { signal: request.signal } : {}),
           timeoutMs,
           toolAllowlist: resolved.server.data.toolAllowlist,
           toolName: mcpToolName,
         });
+      } catch (cause) {
+        throw remoteMcpCallFailure({
+          cause,
+          mutationDispatched: mutation && dispatch.started,
+          toolName: request.toolName,
+        });
+      }
+      try {
         return completedMcpExecution({
           call,
           maximumCharacters,
@@ -487,11 +505,11 @@ export function createDynamoRuntimeMcp(options: DynamoRuntimeMcpOptions): {
           sensitiveMaterials,
         });
       } catch (cause) {
-        if (cause instanceof RuntimeToolExecutionKnownFailureError) throw cause;
-        if (cause instanceof RemoteMcpError && !remoteMcpFailureRetryable(cause)) {
-          throw new RuntimeToolExecutionKnownFailureError(request.toolName, cause);
+        // The server already ran the call; a write's outcome is unknown, never redispatched.
+        if (mutation) {
+          throw new RuntimeProviderMutationOutcomeUnknownError(request.toolName, { cause });
         }
-        throw new RuntimeToolPreparationRetryableError(request.toolName, cause);
+        throw cause;
       }
     },
   };

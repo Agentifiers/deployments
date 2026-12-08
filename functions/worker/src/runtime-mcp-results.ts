@@ -1,10 +1,12 @@
 import {
   RuntimeToolExecutionKnownFailureError,
+  RuntimeToolPreparationRetryableError,
   type RuntimeToolExecutionResult,
 } from "@deployments-ai/agent-runtime";
 import { RemoteMcpError, type RemoteMcpToolCallResult } from "@deployments-ai/mcp-client";
 import { assertNoCredentialLeak, type ToolAdapterDefinition } from "@deployments-ai/tools";
 import Ajv, { type ValidateFunction } from "ajv";
+import { RuntimeProviderMutationOutcomeUnknownError } from "./provider-mutation-claims.ts";
 import type { AuthorizedRuntimeToolBindingRequest } from "./runtime-tool-planning.ts";
 
 /** Shared remote MCP execution mechanics for tenant and vendor MCP servers. */
@@ -111,6 +113,48 @@ export function remoteMcpFailureRetryable(cause: RemoteMcpError): boolean {
         status === 429 ||
         (status !== undefined && status >= 500)))
   );
+}
+
+/** `tools/call` `_meta` key that carries a mutation's logical tool-call idempotency key. */
+export const MCP_IDEMPOTENCY_KEY_META = "deployments.ai/idempotencyKey";
+
+/**
+ * `_meta` for a `tools/call`. A mutation carries its logical idempotency key, the same key its
+ * durable claim holds, so a server that honors it can dedupe; servers that ignore it are unaffected.
+ */
+export function mcpToolCallMeta(
+  definition: ToolAdapterDefinition,
+  request: AuthorizedRuntimeToolBindingRequest,
+): Readonly<Record<string, unknown>> | undefined {
+  return definition.effect === "read"
+    ? undefined
+    : { [MCP_IDEMPOTENCY_KEY_META]: request.idempotencyKey };
+}
+
+/**
+ * Classifies a failed remote `tools/call`. After a mutation's `tools/call` was sent the server may
+ * have run it: only an HTTP 4xx response proves it did not, and anything else is an unknown
+ * outcome that must never be redispatched. Before that, transient failures retry.
+ */
+export function remoteMcpCallFailure(input: {
+  readonly cause: unknown;
+  readonly mutationDispatched: boolean;
+  readonly toolName: string;
+}): Error {
+  const { cause, toolName } = input;
+  const rejected =
+    cause instanceof RemoteMcpError &&
+    cause.code === "http" &&
+    cause.statusCode !== undefined &&
+    cause.statusCode >= 400 &&
+    cause.statusCode < 500;
+  if (input.mutationDispatched && !rejected) {
+    return new RuntimeProviderMutationOutcomeUnknownError(toolName, { cause });
+  }
+  if (cause instanceof RemoteMcpError && !remoteMcpFailureRetryable(cause)) {
+    return new RuntimeToolExecutionKnownFailureError(toolName, cause);
+  }
+  return new RuntimeToolPreparationRetryableError(toolName, cause);
 }
 
 function boundedSummary(value: string) {

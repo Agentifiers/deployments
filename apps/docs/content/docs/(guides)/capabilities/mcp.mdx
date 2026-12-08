@@ -9,7 +9,7 @@ Agents can call tools on remote Model Context Protocol (MCP) servers. The agent 
 | ---------------- | ------------------------------------------- | ------------------------------------------------- |
 | Registered with  | `/v1/mcp-servers` and `/v1/mcp-connections` | A provider connection for a `vendor_mcp` provider |
 | Tools created by | You, as `mcp` extension tools               | Connection tool sync                              |
-| Allowed effects  | `read` only                                 | `read` and `write`                                |
+| Allowed effects  | `read`, `write`, and `execute`              | `read` and `write`                                |
 | Credential       | Optional static token                       | OAuth or API key, kept by the connection          |
 
 Both kinds are `connection` tools. A call needs a connection grant and an `authorization: "workspace"` capability in the agent manifest, and the deployment's pinned tool policy decides it. See [Tools and tool policies](/docs/capabilities/tools).
@@ -20,7 +20,7 @@ Both kinds are `connection` tools. A call needs a connection grant and an `autho
 
 - An **MCP server** records the HTTPS `endpointOrigin` (scheme, host, and optional port only), the `endpointPath`, a `toolAllowlist` of raw remote tool names, and optional `auth`.
 - An **MCP connection** selects an active MCP server so you can grant it to a workspace.
-- An **MCP extension tool** maps a platform tool name to one remote tool: `execution: { "type": "mcp", "mcpServerId", "remoteToolName" }`.
+- An **MCP extension tool** maps a platform tool name to one remote tool: `execution: { "type": "mcp", "mcpServerId", "remoteToolName" }`. Its `effect` is `read`, `write`, or `execute`. `defaultPolicyAction` is optional: it defaults to `allow` for `read` and to `require_approval` for `write` and `execute`. `requiredScopes` are yours to name, such as `ledger:write`, and the grant must hold them.
 
 The platform stores `auth` in the [credential vault](/docs/capabilities/credential-vault) and returns only `hasAuth`. It accepts exactly one of these shapes:
 
@@ -42,7 +42,6 @@ The platform stores `auth` in the [credential vault](/docs/capabilities/credenti
 
 | Rule                                                               | Error code                      |
 | ------------------------------------------------------------------ | ------------------------------- |
-| An MCP extension tool must have the `read` effect.                 | `mcp_effect_unsupported`        |
 | Its `remoteToolName` must be on the active server's allowlist.     | `mcp_tool_not_allowed`          |
 | It cannot declare a `providerKey`.                                 | `mcp_provider_forbidden`        |
 | Discovery fails if the server lists a tool outside the allowlist.  | `mcp_discovery_mismatch`        |
@@ -101,7 +100,9 @@ For every call the worker opens a new MCP session, initializes it, requires the 
 - Responses are limited to 8 MiB.
 - One deadline covers initialization, discovery, and the call. The operator sets it. Keep MCP tools short and request-response.
 - OAuth connections whose access token expires within 120 seconds are refreshed before the call. A connection that needs re-authorization fails the call.
-- A `write` call to a vendor server takes a durable claim on the call's idempotency key first. MCP has no idempotency key on the wire, so once the request is sent, any failure other than an HTTP 4xx is recorded as an unknown outcome and the call is not sent again.
+- A `write` or `execute` call, to a custom or a vendor server, takes a durable claim on the call's idempotency key first and runs only with the approval its policy required. A replay of the same call returns the stored result. Once `tools/call` is sent, any failure other than an HTTP 4xx, or a result the platform rejects, is recorded as an unknown outcome and the call is not sent again.
+- A `write` or `execute` call sends the same idempotency key in the `tools/call` request's `_meta` as `deployments.ai/idempotencyKey`. A server that remembers the keys it has handled can return the first result instead of acting twice. Servers that ignore `_meta` are unaffected.
+- Grant `externalResourceConstraints` overwrite the matching arguments of every call, writes included.
 
 ## Use it
 
@@ -134,6 +135,15 @@ Register a custom server and expose one of its tools:
    ```
 
 4. Declare `docs.search` in the manifest with `authorization: "workspace"`, bind it to the grant in `toolAuthorizations`, and deploy.
+
+A write tool uses the same steps. Without `--default-action`, each call waits for approval:
+
+```bash
+deployments extension create --name ledger.entries.post --description "Post a journal entry." \
+  --effect write --scopes '["ledger:write"]' \
+  --execution '{"type":"mcp","mcpServerId":"'$MCP_SERVER_ID'","remoteToolName":"post_entry"}' \
+  --input-schema "$(cat post-entry-input.json)"
+```
 
 The [management console](/docs/getting-started/console#manage-mcp-servers) registers, edits, discovers, and archives custom servers and creates and revokes their connections under **Connect** › **MCP servers**.
 

@@ -119,13 +119,6 @@ export function makeExtensionAdministration(context: AdministrationPersistenceCo
       assertWritableExtensionExecution(execution.type);
       requireExtensionExecutionOptions(execution);
       if (execution.type === "mcp") {
-        if (effect !== "read") {
-          throw new PersistenceError(
-            "unprocessable",
-            "mcp_effect_unsupported",
-            "MCP extension tools currently support only read effects.",
-          );
-        }
         if (body.providerKey !== undefined) {
           throw new PersistenceError(
             "unprocessable",
@@ -224,7 +217,13 @@ export function makeExtensionAdministration(context: AdministrationPersistenceCo
             ...common,
             ...(callbackCredential ? { authSecretRef: callbackCredential.reference } : {}),
             ...(hostedCode?.authSecretRef ? { authSecretRef: hostedCode.authSecretRef } : {}),
-            defaultPolicyAction: text(body.defaultPolicyAction, "defaultPolicyAction"),
+            // Only MCP tools may omit it: their writes, like synced vendor MCP writes, need approval.
+            defaultPolicyAction:
+              execution.type === "mcp" && body.defaultPolicyAction === undefined
+                ? effect === "read"
+                  ? "allow"
+                  : "require_approval"
+                : text(body.defaultPolicyAction, "defaultPolicyAction"),
             description: text(body.description, "description"),
             effect,
             execution: hostedCode?.execution ?? execution,
@@ -560,14 +559,6 @@ export function makeExtensionAdministration(context: AdministrationPersistenceCo
         );
       }
       if (execution.type === "mcp") {
-        const effect = typeof changes.effect === "string" ? changes.effect : previousData.effect;
-        if (effect !== "read") {
-          throw new PersistenceError(
-            "unprocessable",
-            "mcp_effect_unsupported",
-            "MCP extension tools currently support only read effects.",
-          );
-        }
         if ((changes.providerKey ?? previousData.providerKey) !== undefined) {
           throw new PersistenceError(
             "unprocessable",

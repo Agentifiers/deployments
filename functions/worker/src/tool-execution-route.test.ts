@@ -112,7 +112,7 @@ describe("tool execution routes", () => {
     expect(mismatches).toEqual([]);
     expect(extensions.map(toolExecutionRoute)).toEqual([
       "mcp",
-      undefined,
+      "mcp",
       "vendor_mcp",
       "client",
       "hosted_code",

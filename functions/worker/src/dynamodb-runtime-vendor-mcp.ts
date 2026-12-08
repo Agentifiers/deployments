@@ -31,8 +31,9 @@ import {
   DEFAULT_RUNTIME_MCP_ARTIFACT_MAX_CHARACTERS,
   DEFAULT_RUNTIME_MCP_TIMEOUT_MS,
   mcpCredentialMaterials,
+  mcpToolCallMeta,
   positiveRuntimeMcpInteger,
-  remoteMcpFailureRetryable,
+  remoteMcpCallFailure,
   RuntimeMcpBindingValidationError,
   validMcpHeaderValue,
 } from "./runtime-mcp-results.ts";
@@ -167,11 +168,7 @@ function vendorMcpHeaders(
   };
 }
 
-/**
- * Classifies a failed vendor `tools/call`. Before dispatch the tenant MCP classification applies.
- * After dispatch a mutation may have executed: only an HTTP 4xx response proves the server did
- * not run it; anything else is an unknown outcome that must never be redispatched.
- */
+/** Vendor-specific `tools/call` failures, then the shared remote MCP classification. */
 function vendorMcpCallFailure(input: {
   readonly cause: unknown;
   readonly mutationDispatched: boolean;
@@ -193,19 +190,7 @@ function vendorMcpCallFailure(input: {
       new Error("vendor MCP credential rejected; re-authorize the connection", { cause }),
     );
   }
-  const rejected =
-    cause instanceof RemoteMcpError &&
-    cause.code === "http" &&
-    cause.statusCode !== undefined &&
-    cause.statusCode >= 400 &&
-    cause.statusCode < 500;
-  if (input.mutationDispatched && !rejected) {
-    return new RuntimeProviderMutationOutcomeUnknownError(toolName, { cause });
-  }
-  if (cause instanceof RemoteMcpError && !remoteMcpFailureRetryable(cause)) {
-    return new RuntimeToolExecutionKnownFailureError(toolName, cause);
-  }
-  return new RuntimeToolPreparationRetryableError(toolName, cause);
+  return remoteMcpCallFailure(input);
 }
 
 export function createDynamoRuntimeVendorMcp(options: DynamoRuntimeVendorMcpOptions): {
@@ -336,6 +321,7 @@ export function createDynamoRuntimeVendorMcp(options: DynamoRuntimeVendorMcpOpti
       }
 
       const dispatch = { started: false };
+      const meta = mcpToolCallMeta(definition, request);
       let call: RemoteMcpToolCallResult;
       try {
         call = await options.client.callTool({
@@ -344,6 +330,7 @@ export function createDynamoRuntimeVendorMcp(options: DynamoRuntimeVendorMcpOpti
           endpointPath: `${endpoint.pathname}${endpoint.search}`,
           expectedToolHash: execution.toolHash,
           headers,
+          ...(meta ? { meta } : {}),
           onToolCallDispatch: () => {
             dispatch.started = true;
           },

@@ -282,13 +282,7 @@ export function createRuntimeToolService(options: RuntimeToolBindingOptions): Ru
           decision: { ...request.decision, executionBinding: binding },
         };
         if (plan.kind === "mcp-read" || plan.kind === "mcp-mutation") {
-          if (!plan.vendor) {
-            if (!options.executeMcpTool) {
-              throw new Error(`Runtime tool ${request.toolName} has no active MCP binding.`);
-            }
-            return await options.executeMcpTool(authorizedRequest, plan.adapter, plan.mcpToolName);
-          }
-          if (!options.executeVendorMcpTool) {
+          if (!(plan.vendor ? options.executeVendorMcpTool : options.executeMcpTool)) {
             throw new Error(`Runtime tool ${request.toolName} has no active MCP binding.`);
           }
           if (plan.kind === "mcp-mutation") {
@@ -306,8 +300,8 @@ export function createRuntimeToolService(options: RuntimeToolBindingOptions): Ru
                 `Runtime tool ${request.toolName} requires durable provider mutation claims.`,
               );
             }
-            // MCP has no idempotency key on the wire: the claim on the logical tool-call key is
-            // the only replay guard, and an ambiguous dispatch is quarantined, not redispatched.
+            // MCP has no standard idempotency key on the wire: the claim on the logical tool-call
+            // key is the replay guard, and an ambiguous dispatch is quarantined, not redispatched.
             const started = await beginMutationClaim(options.mutationClaims, {
               binding,
               effect: plan.effect,
@@ -325,11 +319,9 @@ export function createRuntimeToolService(options: RuntimeToolBindingOptions): Ru
             claim = started.claim;
             executorInvoked = true;
           }
-          const execution = await options.executeVendorMcpTool(
-            authorizedRequest,
-            plan.adapter,
-            plan.vendor,
-          );
+          const execution = plan.vendor
+            ? await options.executeVendorMcpTool!(authorizedRequest, plan.adapter, plan.vendor)
+            : await options.executeMcpTool!(authorizedRequest, plan.adapter, plan.mcpToolName);
           if (claim) await options.mutationClaims!.succeed(claim, execution);
           return execution;
         }

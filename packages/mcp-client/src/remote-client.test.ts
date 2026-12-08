@@ -58,7 +58,11 @@ describe("remote MCP client", () => {
           });
         }
         if (message.method === "tools/call") {
-          expect(message.params).toEqual({ arguments: {}, name: "list-dataflows" });
+          expect(message.params).toEqual({
+            _meta: { "deployments.ai/idempotencyKey": "run-1:model-tool:0:0" },
+            arguments: {},
+            name: "list-dataflows",
+          });
           return rpcResponse({
             id: message.id,
             jsonrpc: "2.0",
@@ -73,6 +77,7 @@ describe("remote MCP client", () => {
       endpointOrigin: "https://mcp.example.com",
       endpointPath: "/v1/mcp",
       headers: { authorization: "Bearer secret" },
+      meta: { "deployments.ai/idempotencyKey": "run-1:model-tool:0:0" },
       toolAllowlist: ["list-dataflows"],
       toolName: "list-dataflows",
     });

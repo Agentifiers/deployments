@@ -73,7 +73,11 @@ export function createRemoteMcpClient(
         }
         input.onToolCallDispatch?.();
         const result = await session.client.callTool(
-          { arguments: input.arguments ?? {}, name: toolName },
+          {
+            arguments: input.arguments ?? {},
+            name: toolName,
+            ...(input.meta ? { _meta: { ...input.meta } } : {}),
+          },
           undefined,
           session.requestOptions,
         );

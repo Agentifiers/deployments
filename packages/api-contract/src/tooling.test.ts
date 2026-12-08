@@ -155,13 +155,18 @@ describe("tooling and extension administration API contract", () => {
     });
     expect(mcp.execution.type).toBe("mcp");
     expect(mcp).not.toHaveProperty("providerKey");
-    expect(() =>
-      Schema.decodeUnknownSync(CreateExtensionToolRequest)({
-        ...common,
-        effect: "write",
-        execution: { mcpServerId: ID, remoteToolName: "get-record", type: "mcp" },
-      }),
-    ).toThrow();
+    // Typed so the MCP write arm stays part of the public request type.
+    const mcpWrite: typeof CreateExtensionToolRequest.Encoded = {
+      description: "Post a journal entry.",
+      effect: "write",
+      execution: { mcpServerId: ID, remoteToolName: "post-entry", type: "mcp" },
+      inputSchema: { type: "object" },
+      name: "ledger.entries.post",
+      requiredScopes: ["ledger:write"],
+    };
+    expect(Schema.decodeUnknownSync(CreateExtensionToolRequest)(mcpWrite)).toEqual(
+      mcpWrite as unknown as typeof CreateExtensionToolRequest.Type,
+    );
     expect(
       Schema.decodeUnknownSync(CreateExtensionToolRequest)({
         ...common,

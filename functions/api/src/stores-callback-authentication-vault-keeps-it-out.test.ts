@@ -355,25 +355,6 @@ describe("administration persistence", () => {
       fixtureValue.service.invoke(
         "createExtensionTool",
         invocation({
-          defaultPolicyAction: "deny",
-          description: "Unsupported MCP mutation",
-          effect: "write",
-          execution: {
-            mcpServerId: server.id,
-            remoteToolName: "remote.allowed",
-            type: "mcp",
-          },
-          inputSchema: { type: "object" },
-          name: "custom.mcp_write",
-          requiredScopes: [],
-        }),
-      ),
-    ).rejects.toMatchObject({ code: "mcp_effect_unsupported" });
-
-    expect(
-      fixtureValue.service.invoke(
-        "createExtensionTool",
-        invocation({
           callbackSecret: "callback-secret",
           defaultPolicyAction: "deny",
           description: "Built-in collision",
@@ -391,6 +372,74 @@ describe("administration persistence", () => {
         }),
       ),
     ).rejects.toMatchObject({ code: "tool_name_reserved" });
+  });
+
+  test("registers MCP write tools that need approval by default", async () => {
+    const fixtureValue = fixture();
+    const server = (await fixtureValue.service.invoke(
+      "createMcpServer",
+      invocation({
+        endpointOrigin: "https://mcp.example.com",
+        endpointPath: "/mcp",
+        name: "Bookkeeping",
+        toolAllowlist: ["remote.allowed"],
+      }),
+    )) as { readonly id: string };
+    const mcpWrite = await fixtureValue.service.invoke(
+      "createExtensionTool",
+      invocation({
+        description: "Answer a review case",
+        effect: "write",
+        execution: {
+          mcpServerId: server.id,
+          remoteToolName: "remote.allowed",
+          type: "mcp",
+        },
+        inputSchema: { type: "object" },
+        name: "custom.mcp_write",
+        requiredScopes: ["bookkeeping:write"],
+      }),
+    );
+    expect(mcpWrite).toMatchObject({
+      defaultPolicyAction: "require_approval",
+      effect: "write",
+      requiredScopes: ["bookkeeping:write"],
+    });
+    const mcpRead = await fixtureValue.service.invoke(
+      "createExtensionTool",
+      invocation({
+        description: "Read a review case",
+        effect: "read",
+        execution: {
+          mcpServerId: server.id,
+          remoteToolName: "remote.allowed",
+          type: "mcp",
+        },
+        inputSchema: { type: "object" },
+        name: "custom.mcp_read",
+        requiredScopes: ["bookkeeping:read"],
+      }),
+    );
+    expect(mcpRead).toMatchObject({ defaultPolicyAction: "allow", effect: "read" });
+    expect(
+      fixtureValue.service.invoke(
+        "createExtensionTool",
+        invocation({
+          callbackSecret: "callback-secret",
+          description: "Callback without a default action",
+          effect: "write",
+          execution: {
+            endpointOrigin: "https://callbacks.example.com",
+            endpointPath: "/mutate",
+            type: "http_callback",
+          },
+          inputSchema: { type: "object" },
+          name: "custom.callback_without_action",
+          providerKey: "github",
+          requiredScopes: [],
+        }),
+      ),
+    ).rejects.toThrow();
   });
 
   test("rejects MCP discovery output that echoes only an authorization payload", async () => {

@@ -221,7 +221,9 @@ const CreateExtensionToolFields = {
 export const CreateExtensionToolRequest = Schema.Union([
   Schema.Struct({
     ...CreateExtensionToolFields,
-    effect: Schema.Literal("read"),
+    /** Omitted: `allow` for reads, `require_approval` for writes and executes. */
+    defaultPolicyAction: Schema.optional(Action),
+    effect: Effect,
     execution: McpToolExecution,
   }),
   Schema.Struct({

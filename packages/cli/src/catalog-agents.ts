@@ -231,7 +231,9 @@ export const agentCommandCatalog: CommandCatalog = {
             provider: { ...text("Provider key"), bodyField: "providerKey" },
             scopes: { ...requiredJson("Required scopes"), bodyField: "requiredScopes" },
             "default-action": {
-              ...requiredText("allow, require_approval, or deny"),
+              ...text(
+                "allow, require_approval, or deny (MCP tools default to allow for reads, require_approval otherwise)",
+              ),
               bodyField: "defaultPolicyAction",
             },
             "callback-secret": text(
