@@ -3,6 +3,7 @@ import {
   MAX_SLACK_MARKDOWN_TEXT_CHARACTERS,
   slackStreamMarkdownText,
   slackStreamStartPayload,
+  slackReplyRequiresApproval,
   slackTerminalChunks,
   type SlackStreamChunk,
 } from "@deployments-ai/channel-adapters/slack";
@@ -271,7 +272,9 @@ async function startSlackAgentStream(
   const threadTs = text(providerMetadata, "messageTs");
   if (!channelId || !recipientTeamId || !recipientUserId || !threadTs) return undefined;
   const externalThreadKey = text(messageMetadata, "externalThreadKey");
-  if (externalThreadKey?.includes(":shared:thread:")) return undefined;
+  if (externalThreadKey && slackReplyRequiresApproval(externalThreadKey, binding.data.metadata)) {
+    return undefined;
+  }
   const timestamp = dependencies.now?.() ?? new Date();
   let stream: SlackStream;
   if (paused) {

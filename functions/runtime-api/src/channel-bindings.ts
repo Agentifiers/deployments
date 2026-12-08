@@ -50,6 +50,8 @@ import {
   requireDeployment,
   runnableDeploymentCondition,
   semanticValue,
+  sharedChannelRepliesAudit,
+  slackSharedChannelRepliesPolicy,
   slackThreadTs,
   ulid,
   type Binding,
@@ -60,6 +62,7 @@ export async function replaceBinding(
   eventType: "channel.binding.deleted" | "channel.binding.updated",
   dependencies: RuntimeApiDependencies,
   conditions: readonly TransactionOperation[] = [],
+  changes: Readonly<Record<string, string>> = {},
 ) {
   const event = makeChannelSemanticEventRecord({
     aggregateId: next.data.id,
@@ -70,7 +73,7 @@ export async function replaceBinding(
     eventType,
     occurredAt: next.data.updatedAt,
     organizationId: next.data.organizationId,
-    payload: { status: next.data.status },
+    payload: { ...changes, status: next.data.status },
     projectId: next.data.projectId,
   });
   await transactWithSemanticEvents(
@@ -151,7 +154,19 @@ export async function updateChannelBinding(
       itemType: "channel-binding" as const,
     }),
   );
-  return replaceBinding(previous, next, "channel.binding.updated", dependencies);
+  const from = slackSharedChannelRepliesPolicy(previous);
+  const to = slackSharedChannelRepliesPolicy(next);
+  if (from === to || !to) {
+    return replaceBinding(previous, next, "channel.binding.updated", dependencies);
+  }
+  return replaceBinding(
+    previous,
+    next,
+    "channel.binding.updated",
+    dependencies,
+    [await sharedChannelRepliesAudit(principal, next, from, to, dependencies)],
+    { slackSharedChannelReplies: to },
+  );
 }
 
 export async function archiveChannelBinding(

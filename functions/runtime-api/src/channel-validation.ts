@@ -1,12 +1,15 @@
 import {
   channelProviderSupports,
+  normalizeSlackSharedChannelReplies,
   normalizeSlackStreamIdentity,
   normalizeTeamsAgentIdentity,
   type ChannelProvider,
   type ExternalAgentChannel,
+  type SlackSharedChannelReplies,
 } from "@deployments-ai/channel-adapters";
 import { AwsRcsMessage } from "@deployments-ai/api-contract/runtime";
 import {
+  AuditEventRecord,
   ChannelBindingRecord,
   DynamoValue as DynamoValueSchema,
   Metadata,
@@ -15,12 +18,14 @@ import {
   withCanonicalRecordKeys,
   type DynamoValue,
   type PlatformRecord,
+  type TransactionOperation,
   runtimeApiPersistence,
 } from "@deployments-ai/db";
 import { makeChannelSemanticEventRecord, transactWithSemanticEvents } from "@deployments-ai/events";
 import { Schema } from "effect";
 import { createHash } from "node:crypto";
 import { RuntimeApiError } from "./runtime-api-error.ts";
+import { recordActor } from "./runtime-principal.ts";
 import {
   scoped,
   type RuntimeApiDependencies,
@@ -118,8 +123,72 @@ export function channelBindingMetadataValue(
       "metadata.slackAgentIdentity must be a valid Slack stream identity.",
     );
   }
-  const { slackAgentIdentity: _slackAgentIdentity, ...rest } = metadata;
-  return metadataValue(identity ? { ...rest, slackAgentIdentity: identity } : rest, false)!;
+  let sharedChannelReplies;
+  try {
+    sharedChannelReplies = normalizeSlackSharedChannelReplies(metadata.slackSharedChannelReplies);
+  } catch {
+    throw new RuntimeApiError(
+      400,
+      "invalid_request",
+      'metadata.slackSharedChannelReplies must be "require_approval" or "auto".',
+    );
+  }
+  const {
+    slackAgentIdentity: _slackAgentIdentity,
+    slackSharedChannelReplies: _slackSharedChannelReplies,
+    ...rest
+  } = metadata;
+  return metadataValue(
+    {
+      ...rest,
+      ...(identity ? { slackAgentIdentity: identity } : {}),
+      ...(sharedChannelReplies ? { slackSharedChannelReplies: sharedChannelReplies } : {}),
+    },
+    false,
+  )!;
+}
+
+/**
+ * A Slack binding's effective shared-channel reply policy, where only an explicit `auto` releases
+ * replies, or `undefined` for other providers.
+ */
+export function slackSharedChannelRepliesPolicy(
+  binding: Binding,
+): SlackSharedChannelReplies | undefined {
+  if (binding.data.provider !== "slack_edge" && binding.data.provider !== "slack_cloudflare_edge") {
+    return undefined;
+  }
+  return binding.data.metadata?.slackSharedChannelReplies === "auto" ? "auto" : "require_approval";
+}
+
+/** Audits a change to who may post a Slack binding's shared-channel replies, in its transaction. */
+export async function sharedChannelRepliesAudit(
+  principal: RuntimeApiPrincipal,
+  binding: Binding,
+  from: SlackSharedChannelReplies | undefined,
+  to: SlackSharedChannelReplies,
+  dependencies: RuntimeApiDependencies,
+): Promise<TransactionOperation> {
+  const audit = Schema.decodeUnknownSync(AuditEventRecord)(
+    withCanonicalRecordKeys({
+      data: {
+        ...principal.scope,
+        action: "channel.binding.shared-channel-replies.changed",
+        actor: recordActor(principal),
+        changes: { slackSharedChannelReplies: { ...(from ? { from } : {}), to } },
+        eventId: await dependencies.generateId(),
+        occurredAt: binding.data.updatedAt,
+        resourceId: binding.data.id,
+        resourceType: "channel-binding",
+      },
+      itemType: "audit-event" as const,
+    }),
+  );
+  return {
+    conditionExpression: "attribute_not_exists(pk) AND attribute_not_exists(sk)",
+    kind: "put",
+    record: audit,
+  };
 }
 
 export function rcsMessageValue(value: unknown) {
@@ -535,6 +604,7 @@ export async function createChannelBinding(
       itemType: "channel-binding" as const,
     }),
   );
+  const sharedChannelReplies = slackSharedChannelRepliesPolicy(record);
   const event = makeChannelSemanticEventRecord({
     aggregateId: id,
     aggregateType: "channel-binding",
@@ -544,7 +614,12 @@ export async function createChannelBinding(
     eventType: "channel.binding.created",
     occurredAt: now,
     organizationId: principal.scope.organizationId,
-    payload: { channel: channelValue, provider: providerValue, status: "disabled" },
+    payload: {
+      channel: channelValue,
+      provider: providerValue,
+      ...(sharedChannelReplies ? { slackSharedChannelReplies: sharedChannelReplies } : {}),
+      status: "disabled",
+    },
     projectId: principal.scope.projectId,
   });
   try {
@@ -558,6 +633,9 @@ export async function createChannelBinding(
           kind: "put",
           record,
         },
+        ...(sharedChannelReplies === "auto"
+          ? [await sharedChannelRepliesAudit(principal, record, undefined, "auto", dependencies)]
+          : []),
       ],
       [event],
     );

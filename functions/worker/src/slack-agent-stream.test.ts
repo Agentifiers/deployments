@@ -111,6 +111,48 @@ describe("Slack agent stream lifecycle", () => {
     ]);
   });
 
+  test("holds shared-channel replies unless the binding opts into automatic replies", async () => {
+    const sharedThreadKey = "slack:T1:shared:thread:C1:1721609600.123456";
+    const cases = [
+      { bindingMetadata: undefined, holds: true },
+      { bindingMetadata: { slackSharedChannelReplies: "require_approval" }, holds: true },
+      { bindingMetadata: { slackSharedChannelReplies: "Auto" }, holds: true },
+      { bindingMetadata: { slackSharedChannelReplies: "auto" }, holds: false },
+    ] as const;
+    for (const testCase of cases) {
+      const test = slackFixture({
+        ...(testCase.bindingMetadata ? { bindingMetadata: testCase.bindingMetadata } : {}),
+        externalThreadKey: sharedThreadKey,
+      });
+
+      const result = await processAgentRun(test.queue, test.dependencies);
+
+      expect(result.action).toBe("completed");
+      const delivery = [...test.memory.records.values()].find(
+        (record): record is Extract<PlatformRecord, { readonly itemType: "channel-delivery" }> =>
+          record.itemType === "channel-delivery",
+      );
+      if (testCase.holds) {
+        expect(test.calls).toEqual([]);
+        expect(streamRecord(test.memory)).toBeUndefined();
+        expect(delivery).toBeUndefined();
+      } else {
+        expect(test.calls[0]).toMatchObject({
+          method: "start",
+          payload: { channel: "C1", thread_ts: "1721609600.123456" },
+        });
+        expect(test.calls.at(-2)?.method).toBe("stop");
+        expect(streamRecord(test.memory)?.data.status).toBe("stopped");
+        expect(delivery?.data).toMatchObject({
+          deliveryMode: "slack-stream-fallback",
+          externalThreadKey: sharedThreadKey,
+          providerPayload: { channel: "C1", thread_ts: "1721609600.123456" },
+          status: "queued",
+        });
+      }
+    }
+  });
+
   test("starts once and appends stable task updates", async () => {
     const test = slackFixture();
 

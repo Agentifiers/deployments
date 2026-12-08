@@ -14,6 +14,7 @@ export function slackFixture(
     readonly bindingMetadata?: Readonly<Record<string, unknown>>;
     /** Models a channel-ingress burst whose response is published only after delivery. */
     readonly externalPublication?: boolean;
+    readonly externalThreadKey?: string;
   } = {},
 ) {
   const fixture = fixtures();
@@ -31,7 +32,7 @@ export function slackFixture(
           bindingId,
           externalChannelId: "C1",
           externalMessageId: "slack:T1:C1:1721609600.123456",
-          externalThreadKey: "slack:T1:thread:C1:1721609600.123456",
+          externalThreadKey: options.externalThreadKey ?? "slack:T1:thread:C1:1721609600.123456",
           externalWorkspaceId: "T1",
           provider: "slack_edge",
           providerMetadata: {

@@ -10,11 +10,7 @@ import {
 import { Schema } from "effect";
 import { processAgentRun } from "./index.ts";
 import { fixtures, id, inMemoryDatabase, workerDependencies } from "./agent-run.fixture.ts";
-import {
-  automaticChannelResponseError,
-  channelResponsePersistence,
-  slackRouteRequiresApproval,
-} from "./channel-response.ts";
+import { automaticChannelResponseError, channelResponsePersistence } from "./channel-response.ts";
 import { slackThreadTs } from "./channel-response-payload.ts";
 
 function workspaceRecord(
@@ -49,8 +45,6 @@ describe("automatic channel response composition", () => {
     expect(slackThreadTs("slack:T1:thread:C1:1.2")).toBe("1.2");
     expect(slackThreadTs("slack:T1:shared:thread:C1")).toBeUndefined();
     expect(slackThreadTs("slack:T1:shared:thread:C1:1.3")).toBe("1.3");
-    expect(slackRouteRequiresApproval("slack:T1:shared:thread:C1:1.3")).toBe(true);
-    expect(slackRouteRequiresApproval("slack:T1:thread:C1:1.3")).toBe(false);
     expect(automaticChannelResponseError("   ")).toBe("Automatic channel response is empty.");
   });
 

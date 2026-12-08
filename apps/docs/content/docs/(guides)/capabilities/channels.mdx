@@ -23,6 +23,15 @@ A channel binding connects one agent deployment to a messaging channel. Messages
 
 A Slack binding can set `metadata.slackAgentIdentity` to post replies under a custom name and icon. Its credential must then grant the `chat:write` and `chat:write.customize` scopes.
 
+By default the platform holds agent replies in a Slack Connect channel, one shared with another organization. The run completes, but nothing is posted until a person sends the reply with [Compose a channel delivery](/docs/api/reference/runtime/compose-channel-delivery). To post those replies the way it does in an internal channel, streaming included, set `metadata.slackSharedChannelReplies` on a `slack_edge` or `slack_cloudflare_edge` binding:
+
+| `slackSharedChannelReplies`   | Replies in a shared channel                      |
+| ----------------------------- | ------------------------------------------------ |
+| `require_approval` or omitted | Held until a person composes the delivery        |
+| `auto`                        | Posted and streamed without waiting for a person |
+
+Any other value is rejected with `invalid_request`. Only the binding decides. Nothing in a Slack message can turn holding off. The platform reads the setting when a run would start streaming and again when it completes. Replies of runs that completed before you switch to `auto` stay held, and you still send them yourself. A reply that is already streaming when you switch back to `require_approval` finishes. Every change is recorded in the binding's `channel.binding.created` or `channel.binding.updated` event and as a `channel.binding.shared-channel-replies.changed` audit event. Changing the setting needs `channels:write` and does not disable the binding.
+
 A Teams binding can set `metadata.teamsAgentIdentity` with a `displayName` to post replies under that name.
 
 ## Binding lifecycle

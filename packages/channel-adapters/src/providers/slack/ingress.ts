@@ -165,6 +165,39 @@ export function slackExternalThreadKey(args: {
     : `slack:${team}:${routeKind}:${channel}`;
 }
 
+/**
+ * How a Slack binding treats agent replies in an externally shared (Slack Connect) channel:
+ * `require_approval`, the default, holds each reply until a person delivers it; `auto` posts and
+ * streams it like a reply in an internal channel.
+ */
+export type SlackSharedChannelReplies = "auto" | "require_approval";
+
+export function normalizeSlackSharedChannelReplies(
+  value: unknown,
+): SlackSharedChannelReplies | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (value === "auto" || value === "require_approval") return value;
+  throw new TypeError('Slack shared channel replies must be "require_approval" or "auto".');
+}
+
+/**
+ * Whether a reply on this route waits for a person to deliver it. Ingress keys every shared-channel
+ * conversation as `slack:<team>:shared:thread:...`; only the binding's opt-in releases it, and any
+ * stored value other than `auto` holds the reply.
+ */
+export function slackReplyRequiresApproval(
+  externalThreadKey: string,
+  bindingMetadata: Readonly<Record<string, unknown>> | undefined,
+) {
+  const parts = externalThreadKey.split(":");
+  return (
+    parts[0] === "slack" &&
+    parts[2] === "shared" &&
+    parts[3] === "thread" &&
+    bindingMetadata?.slackSharedChannelReplies !== "auto"
+  );
+}
+
 function slackEventRequiresExternalReplyApproval(event: Record<string, unknown>) {
   const team = readString(event, "team");
   const contextTeam = readString(event, "context_team_id");

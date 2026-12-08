@@ -10,6 +10,7 @@ import {
   type DynamoValue,
   workerPersistence,
 } from "@deployments-ai/db";
+import { slackReplyRequiresApproval } from "@deployments-ai/channel-adapters/slack";
 import { makeChannelSemanticEventRecord, transactWithSemanticEvents } from "@deployments-ai/events";
 import { Schema } from "effect";
 import { createHash } from "node:crypto";
@@ -54,11 +55,6 @@ function metadataString(metadata: Readonly<Record<string, unknown>>, field: stri
 function metadataSequence(metadata: Readonly<Record<string, unknown>>, field: string) {
   const value = metadata[field];
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-}
-
-export function slackRouteRequiresApproval(externalThreadKey: string) {
-  const parts = externalThreadKey.split(":");
-  return parts[0] === "slack" && parts[2] === "shared" && parts[3] === "thread";
 }
 
 function semanticValue(value: unknown): DynamoValue {
@@ -239,7 +235,10 @@ export async function channelResponsePersistence(input: {
   ) {
     return { events: [], operations: [] };
   }
-  if (binding.data.channel === "slack" && slackRouteRequiresApproval(externalThreadKey)) {
+  if (
+    binding.data.channel === "slack" &&
+    slackReplyRequiresApproval(externalThreadKey, binding.data.metadata)
+  ) {
     return { events: [], operations: [] };
   }
   const idempotencyKey = [
